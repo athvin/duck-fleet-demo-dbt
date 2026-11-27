@@ -33,15 +33,22 @@ SSO login).
 
 ## Run it
 
-You need two things from whoever runs DuckFleet: the endpoint and your own token.
+```sh
+cp .env.example .env        # once; set DUCKFLEET_KUBE_CONTEXT
+./connect                   # token + port-forward to the gateway
+source .duckfleet/env       # once per shell: DUCKFLEET_URL and DUCKFLEET_TOKEN
+
+dbt deps                    # dbt_utils, dbt_expectations: ordinary dbt packages
+dbt build                   # plain dbt
+./placement                 # where each model ran, from DuckFleet's query_history
+```
+
+If the gateway is exposed directly (see Operators, step 4), skip `./connect` and
+export your own URL and token instead:
 
 ```sh
-export DUCKFLEET_URL=https://duckfleet-demo.dupezero.com
-export DUCKFLEET_TOKEN=...      # your token, issued once (see Operators below)
-
-dbt deps                        # dbt_utils, dbt_expectations: ordinary dbt packages
-dbt build                       # plain dbt
-./placement                     # where each model ran, from DuckFleet's query_history
+export DUCKFLEET_URL=https://duckfleet.internal.example.com
+export DUCKFLEET_TOKEN=...      # your token, issued once (see Operators, step 5)
 ```
 
 From there it's just dbt: `dbt run -s daily_revenue`, `dbt test`, `dbt debug`.
@@ -73,21 +80,9 @@ An isolated model's first run on a cold cluster waits a minute or two while the
 cluster provisions a node for it. That's the cost DuckFleet accepts in exchange
 for not running a warehouse around the clock.
 
-### With Kubernetes access instead
-
-If the gateway has no public endpoint, `./connect` reads the operator token from
-the namespace and keeps a `kubectl port-forward` open. It needs a kubeconfig
-context for the cluster (set `DUCKFLEET_KUBE_CONTEXT` in `.env`, see `.env.example`):
-
-```sh
-cp .env.example .env        # once; set DUCKFLEET_KUBE_CONTEXT
-./connect                   # token + port-forward to the gateway
-source .duckfleet/env       # DUCKFLEET_URL and DUCKFLEET_TOKEN
-dbt build
-```
-
-`./connect status` shows whether you're connected, and `./connect stop` ends it.
-To watch the pods come and go during a build:
+`./connect status` shows whether you're connected, and `./connect stop` ends the
+port-forward. If it drops (after a laptop sleep or a gateway restart), run
+`./connect` again. To watch the pods come and go during a build:
 
 ```sh
 kubectl --context <ctx> -n duckfleet-demo get pods -w
@@ -120,7 +115,7 @@ provisioned this way:
    ```
 4. **Public endpoint (optional).** With an ACM certificate for the host issued and
    a DNS-only CNAME from the host to the ALB, re-run step 2 with
-   `DUCKFLEET_EXPOSURE_HOST=duckfleet-demo.dupezero.com DUCKFLEET_EXPOSURE_CERTIFICATE_ARN=<arn>`,
+   `DUCKFLEET_EXPOSURE_HOST=<host> DUCKFLEET_EXPOSURE_CERTIFICATE_ARN=<arn>`,
    then step 3. The ALB listens on HTTPS only.
 5. **Give each user a token.** With the operator token, issue a named credential
    and grant it compute (the token is shown once):
