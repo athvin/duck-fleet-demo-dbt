@@ -1,0 +1,41 @@
+name: duckfleet_demo
+version: '0.1.0'
+config-version: 2
+profile: duckfleet
+model-paths: [models]
+seed-paths: [seeds]
+# DuckFleet reads each model's resolved meta before its first statement, so
+# placement does not depend on query comments.
+query-comment: null
+
+models:
+  duckfleet_demo:
+    # Default: no cpu/memory/disk named => the shared persistent tier.
+    +meta:
+      platform:
+        tags:
+          team: demo
+    staging:
+      +materialized: view
+    serving:
+      +materialized: view
+    marts:
+      +materialized: table
+      # Transformation work: naming resources asks for an isolated pod of exactly
+      # this size. Individual models below override it.
+      +meta:
+        platform:
+          cpu: 2
+          memory: 4Gi
+          tags:
+            team: demo
+            tier: transform
+
+seeds:
+  duckfleet_demo:
+    customers:
+      +column_types:
+        customer_id: bigint
+        name: varchar
+        region: varchar
+        signup_date: date

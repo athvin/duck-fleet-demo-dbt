@@ -1,0 +1,12 @@
+# DUCKFLEET_URL and DUCKFLEET_TOKEN come from `source .duckfleet/env` (written by
+# ./connect), or set them yourself for a gateway you reach directly.
+duckfleet:
+  target: k8s
+  outputs:
+    k8s:
+      type: duckfleet
+      endpoint: '{{ env_var("DUCKFLEET_URL", "http://localhost:18090") }}'
+      token: '{{ env_var("DUCKFLEET_TOKEN") }}'
+      database: lake
+      schema: demo
+      threads: 4

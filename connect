@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Connects this project to a DuckFleet gateway on Kubernetes: reads the bearer
+# token from the namespace's Secret, keeps a port-forward to the gateway running
+# in the background, and writes .duckfleet/env for dbt to use.
+#
+#   ./connect && source .duckfleet/env && dbt build
+#
+#   ./connect          start (or confirm) the connection
+#   ./connect status   show whether it is up
+#   ./connect stop     stop the port-forward
+#
+# Settings come from .env (see .env.example). The kube context is never guessed:
+# a workstation's current context may well point at production.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")" && pwd)
+if [[ -f "$ROOT/.env" ]]; then set -a; source "$ROOT/.env"; set +a; fi
+NAMESPACE=${DUCKFLEET_NAMESPACE:-duckfleet-demo}
+PORT=${DUCKFLEET_LOCAL_PORT:-18090}
+STATE="$ROOT/.duckfleet"
+pidfile="$STATE/port-forward.pid"
+
+need() { command -v "$1" > /dev/null || { echo "error: $1 is required but not installed" >&2; exit 1; }; }
+running() { [[ -f "$pidfile" ]] && kill -0 "$(cat "$pidfile")" 2> /dev/null; }
+healthy() { curl -fsS --max-time 3 "http://localhost:$PORT/healthz" > /dev/null 2>&1; }
+need kubectl; need curl
+
+case "${1:-start}" in
+  stop)
+    if running; then kill "$(cat "$pidfile")"; echo "stopped port-forward"; else echo "not running"; fi
+    rm -f "$pidfile"; exit 0 ;;
+  status)
+    if running && healthy; then echo "connected: http://localhost:$PORT -> $NAMESPACE"; exit 0; fi
+    echo "not connected (run ./connect)"; exit 1 ;;
+  start) ;;
+  *) echo "usage: ./connect [start|status|stop]" >&2; exit 2 ;;
+esac
+
+: "${DUCKFLEET_KUBE_CONTEXT:?set DUCKFLEET_KUBE_CONTEXT in .env to the cluster running DuckFleet (see .env.example)}"
+kube=(kubectl --context "$DUCKFLEET_KUBE_CONTEXT" -n "$NAMESPACE")
+"${kube[@]}" get service server > /dev/null || {
+  echo "error: no DuckFleet gateway (service/server) in namespace $NAMESPACE on $DUCKFLEET_KUBE_CONTEXT" >&2; exit 1;
+}
+
+mkdir -p "$STATE"; chmod 700 "$STATE"
+umask 077
+token=$("${kube[@]}" get secret "${DUCKFLEET_SECRET:-duckfleet-dev}" -o jsonpath='{.data.DUCKFLEET_TOKEN}' | base64 --decode)
+[[ -n "$token" ]] || { echo "error: could not read DUCKFLEET_TOKEN from the namespace Secret" >&2; exit 1; }
+# The variables dbt's profiles.yml and the duckfleet CLI both read.
+printf 'export DUCKFLEET_URL=%q\nexport DUCKFLEET_TOKEN=%q\n' "http://localhost:$PORT" "$token" > "$STATE/env"
+
+if ! (running && healthy); then
+  running && kill "$(cat "$pidfile")" 2> /dev/null || true
+  nohup "${kube[@]}" port-forward service/server "$PORT:8080" > "$STATE/port-forward.log" 2>&1 &
+  echo $! > "$pidfile"
+  for _ in $(seq 1 30); do healthy && break; running || break; sleep 1; done
+  healthy || { echo "error: the gateway did not answer; port-forward log:" >&2; cat "$STATE/port-forward.log" >&2; exit 1; }
+fi
+echo "connected: http://localhost:$PORT -> $NAMESPACE"
+echo "next: source .duckfleet/env && dbt build"

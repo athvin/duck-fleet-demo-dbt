@@ -1,0 +1,9 @@
+{
+  "roles": ["analyst"],
+  "permissions": [],
+  "compute": [
+    {"mode": "persistent", "pool": "small", "cpu": 1, "memory_bytes": 1073741824, "disk_bytes": 2147483648},
+    {"mode": "isolated", "pool": null, "cpu": 3, "memory_bytes": 8589934592, "disk_bytes": 10737418240}
+  ],
+  "disabled": false
+}

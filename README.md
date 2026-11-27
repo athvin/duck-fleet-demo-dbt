@@ -1,0 +1,144 @@
+# DuckFleet demo dbt project
+
+A dbt project that runs against [DuckFleet](https://github.com/athvin/duck-fleet)
+on Kubernetes, showing both kinds of compute behind one endpoint:
+
+| Model | Kind | Compute |
+| --- | --- | --- |
+| `customers` (seed), `stg_customers` | quick, light | the shared **persistent** worker |
+| `raw_events` (~30M synthetic events) | heavy transformation | its own **isolated pod**, 3 CPU / 8Gi |
+| `daily_revenue`, `customer_ltv` | transformation | isolated pods, 2 CPU / 4Gi (the `marts` default) |
+| `top_customers` | quick read of a built mart | persistent |
+
+Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
+`meta.platform` asks DuckFleet for a pod of exactly that size, which it starts,
+runs the model on, and removes. A model that names none stays on the
+persistent tier. See `dbt_project.yml` and `models/marts/raw_events.sql`.
+
+## Install
+
+```sh
+brew install athvin/duckfleet/dbt-duckfleet   # dbt with the DuckFleet adapter
+brew install athvin/duckfleet/duckfleet       # the DuckFleet CLI (used by ./placement)
+```
+
+`dbt-duckfleet` is the [athvin/dbt](https://github.com/athvin/dbt) fork of
+dbt-core v2, with DuckFleet as a built-in adapter. It installs a `dbt`
+command, so unlink any other dbt first if you have one. On Linux, download
+`dbt-linux-<arch>.tar.gz` from that repo's releases and put `dbt` on your `PATH`.
+
+You also need **kubectl**, with a kubeconfig context for the cluster running
+DuckFleet, plus whatever credentials that context needs (for EKS, a valid AWS
+SSO login).
+
+## Run it
+
+You need two things from whoever runs DuckFleet: the endpoint and your own token.
+
+```sh
+export DUCKFLEET_URL=https://duckfleet-demo.dupezero.com
+export DUCKFLEET_TOKEN=...      # your token, issued once (see Operators below)
+
+dbt deps                        # dbt_utils, dbt_expectations: ordinary dbt packages
+dbt build                       # plain dbt
+./placement                     # where each model ran, from DuckFleet's query_history
+```
+
+From there it's just dbt: `dbt run -s daily_revenue`, `dbt test`, `dbt debug`.
+Put the two variables in a `.envrc` with [direnv](https://direnv.net) to skip the exports.
+
+`./placement` reads DuckFleet's own `duckfleet_system.query_history`. You get it
+for free just by running through DuckFleet:
+
+```text
+MODEL           TIER        CPU  MEMORY  STMTS  ENGINE_MS  STATUS
+seed:customers  persistent  1    1Gi     4      180        succeeded
+stg_customers   persistent  1    1Gi     6      41         succeeded
+raw_events      isolated    3    8Gi     8      5955       succeeded
+customer_ltv    isolated    2    4Gi     8      2586       succeeded
+daily_revenue   isolated    2    4Gi     8      ...        succeeded
+...
+```
+
+It reports your last `dbt` invocation: every statement carries dbt's
+`invocation_id` and a per-model `model_run_id`. `./placement 2h` shows everything
+in a window instead. The same IDs work from the CLI:
+
+```sh
+duckfleet history --invocation-id "$(jq -r .metadata.invocation_id target/run_results.json)"
+duckfleet profile <query-id>      # the engine profile of any one statement
+```
+
+An isolated model's first run on a cold cluster waits a minute or two while the
+cluster provisions a node for it. That's the cost DuckFleet accepts in exchange
+for not running a warehouse around the clock.
+
+### With Kubernetes access instead
+
+If the gateway has no public endpoint, `./connect` reads the operator token from
+the namespace and keeps a `kubectl port-forward` open. It needs a kubeconfig
+context for the cluster (set `DUCKFLEET_KUBE_CONTEXT` in `.env`, see `.env.example`):
+
+```sh
+cp .env.example .env        # once; set DUCKFLEET_KUBE_CONTEXT
+./connect                   # token + port-forward to the gateway
+source .duckfleet/env       # DUCKFLEET_URL and DUCKFLEET_TOKEN
+dbt build
+```
+
+`./connect status` shows whether you're connected, and `./connect stop` ends it.
+To watch the pods come and go during a build:
+
+```sh
+kubectl --context <ctx> -n duckfleet-demo get pods -w
+```
+
+## Operators: provisioning the namespace
+
+This is done once, from a checkout of `athvin/duck-fleet`, by someone with
+cluster admin. The `duckfleet-demo` namespace on the er-dev EKS cluster was
+provisioned this way:
+
+1. **Worker storage identity (AWS IAM).** Create an IAM role trusted by
+   `pods.eks.amazonaws.com`, limited to namespace `duckfleet-demo`, service
+   account `duckfleet-worker`, and the cluster ARN. Give it S3 access to
+   `s3://<bucket>/duckfleet-demo/lake/*` only. Then create a Pod Identity
+   association for `duckfleet-demo/duckfleet-worker`. The existing
+   `duckfleet-dev-worker` role is the template.
+2. **Ownership boundary.** Apply the namespace, the pod-create RBAC, the quota,
+   the node pool, and the API egress:
+   ```sh
+   DUCKFLEET_CLUSTER=er-dev DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
+   DUCKFLEET_NAMESPACE=duckfleet-demo bash scripts/aws/apply-boundary.sh
+   ```
+3. **Release.** Put the published image digests in `artifacts/aws/values.json`
+   (`bash scripts/ops.sh aws-image-values` writes it from the ECR image indexes).
+   Add `"lakePrefix": "duckfleet-demo/lake"`, then run:
+   ```sh
+   DUCKFLEET_CLUSTER=er-dev DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
+   DUCKFLEET_NAMESPACE=duckfleet-demo bash scripts/aws/deploy.sh
+   ```
+4. **Public endpoint (optional).** With an ACM certificate for the host issued and
+   a DNS-only CNAME from the host to the ALB, re-run step 2 with
+   `DUCKFLEET_EXPOSURE_HOST=duckfleet-demo.dupezero.com DUCKFLEET_EXPOSURE_CERTIFICATE_ARN=<arn>`,
+   then step 3. The ALB listens on HTTPS only.
+5. **Give each user a token.** With the operator token, issue a named credential
+   and grant it compute (the token is shown once):
+   ```sh
+   curl -X POST -H "Authorization: Bearer $OPERATOR_TOKEN" -H 'Content-Type: application/json' \
+     "$DUCKFLEET_URL/v1/credentials" -d '{"principal":"alex"}'
+   duckfleet policy alex --file policy.json   # roles ["analyst"], persistent + isolated grants
+   ```
+   `policy.json` here grants the persistent `small` pool and isolated pods up to
+   3 CPU / 8Gi / 10Gi disk, enough for every model in this project.
+6. **Stop paying when idle.** This scales the gateway, workers, and PostgreSQL
+   to zero and keeps the data:
+   ```sh
+   DUCKFLEET_CLUSTER=er-dev DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
+   DUCKFLEET_NAMESPACE=duckfleet-demo bash scripts/aws/suspend.sh
+   ```
+   Re-run step 3 to bring it back.
+
+The node pool allows m6i/m6a `large` and `xlarge` instances (4 vCPU / 16 GiB
+at most), so a single model can't currently ask for more than about
+3 CPU / 12Gi. Widening that pool is what unlocks larger pods.
