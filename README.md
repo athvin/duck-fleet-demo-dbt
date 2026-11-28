@@ -91,7 +91,7 @@ kubectl --context <ctx> -n duckfleet-demo get pods -w
 ## Operators: provisioning the namespace
 
 This is done once, from a checkout of `athvin/duck-fleet`, by someone with
-cluster admin. The `duckfleet-demo` namespace on the er-dev EKS cluster was
+cluster admin. The `duckfleet-demo` namespace on our EKS cluster was
 provisioned this way:
 
 1. **Worker storage identity (AWS IAM).** Create an IAM role trusted by
@@ -103,14 +103,14 @@ provisioned this way:
 2. **Ownership boundary.** Apply the namespace, the pod-create RBAC, the quota,
    the node pool, and the API egress:
    ```sh
-   DUCKFLEET_CLUSTER=er-dev DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
+   DUCKFLEET_CLUSTER=<cluster> DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
    DUCKFLEET_NAMESPACE=duckfleet-demo bash scripts/aws/apply-boundary.sh
    ```
 3. **Release.** Put the published image digests in `artifacts/aws/values.json`
    (`bash scripts/ops.sh aws-image-values` writes it from the ECR image indexes).
    Add `"lakePrefix": "duckfleet-demo/lake"`, then run:
    ```sh
-   DUCKFLEET_CLUSTER=er-dev DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
+   DUCKFLEET_CLUSTER=<cluster> DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
    DUCKFLEET_NAMESPACE=duckfleet-demo bash scripts/aws/deploy.sh
    ```
 4. **Public endpoint (optional).** With an ACM certificate for the host issued and
@@ -129,7 +129,7 @@ provisioned this way:
 6. **Stop paying when idle.** This scales the gateway, workers, and PostgreSQL
    to zero and keeps the data:
    ```sh
-   DUCKFLEET_CLUSTER=er-dev DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
+   DUCKFLEET_CLUSTER=<cluster> DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
    DUCKFLEET_NAMESPACE=duckfleet-demo bash scripts/aws/suspend.sh
    ```
    Re-run step 3 to bring it back.
