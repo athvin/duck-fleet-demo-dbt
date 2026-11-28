@@ -23,9 +23,17 @@ brew install athvin/duckfleet/duckfleet       # the DuckFleet CLI (used by ./pla
 ```
 
 `dbt-duckfleet` is the [athvin/dbt](https://github.com/athvin/dbt) fork of
-dbt-core v2, with DuckFleet as a built-in adapter. It installs a `dbt`
-command, so unlink any other dbt first if you have one. On Linux, download
-`dbt-linux-<arch>.tar.gz` from that repo's releases and put `dbt` on your `PATH`.
+dbt-core v2, with DuckFleet as a built-in adapter. Every install path gets the
+same prebuilt `dbt`, with no compiling, Docker or Python. It installs a `dbt` command,
+so unlink any other dbt first if you have one.
+
+- macOS or Linux, Homebrew: `brew install athvin/duckfleet/dbt-duckfleet`
+- macOS or Linux, one command (installs into `~/.local/bin` after checking the
+  release checksums):
+  `curl -LsSf https://github.com/athvin/dbt/releases/latest/download/dbt-installer.sh | sh`
+- Rust users: `cargo binstall --git https://github.com/athvin/dbt dbt-sa-cli`
+
+Linux builds need glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or later).
 
 You also need **kubectl**, with a kubeconfig context for the cluster running
 DuckFleet, plus whatever credentials that context needs (for EKS, a valid AWS
