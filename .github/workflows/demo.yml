@@ -56,6 +56,9 @@ jobs:
           name: demo-history
           path: |
             target/verified-placement.txt
+            target/failure-tour/*/*/evidence.json
+            target/failure-tour/*/*/dbt.log
+            target/verified-spill.json
             target/verified-history.json
             target/verified-contract.json
             target/verified-incremental.json

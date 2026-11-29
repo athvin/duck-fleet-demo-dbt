@@ -7,6 +7,7 @@ on Kubernetes, showing both kinds of compute behind one endpoint:
 | --- | --- | --- |
 | `customers` (seed), `stg_customers` | quick, light | the shared **persistent** worker |
 | `raw_events` (~30M synthetic events) | heavy transformation | its own **isolated pod**, 3 CPU / 8Gi |
+| `customer_journeys` | session and channel changes across 30M events | isolated pod, 2 CPU / 2Gi |
 | `daily_revenue`, `customer_ltv` | transformation | isolated pods, 2 CPU / 4Gi (the `marts` default) |
 | `top_customers` | small serving table with an enforced contract | persistent |
 | `fact_events` | incremental fact keyed by event ID | isolated pod, 2 CPU / 4Gi |
@@ -16,7 +17,7 @@ Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
 runs the model on, and removes. A model that names none stays on the
 persistent tier. See `dbt_project.yml` and `models/marts/raw_events.sql`.
 
-Tests can be sized too. The full build contains **39 nodes** (one seed, nineteen
+Tests can be sized too. The full build contains **40 nodes** (one seed, twenty
 models, one snapshot, sixteen data tests and two unit tests). `raw_revenue_reconciles` rescans the 30 million
 source events and compares their total revenue with the daily mart.
 `raw_event_ids_are_unique` checks the event key across the whole table.
@@ -45,6 +46,47 @@ view exposes those totals. Three relationship tests check every generated foreig
 dbt build --select +shop_customer_activity
 dbt show --inline "select * from {{ ref('shop_customer_activity') }} order by customer_id limit 5"
 ```
+
+## Size a window model from its spill
+
+`customer_journeys` orders the first 30 million events by timestamp and event ID
+within each customer, at every scale. A gap longer than 15 minutes starts a new
+session. The model also counts channel changes between consecutive events.
+Its 2 GiB pod gives DuckDB a 1 GiB memory limit. Compare it with `customer_ltv`,
+which aggregates the same default input in a 4 GiB pod.
+
+```sh
+dbt build --select +customer_journeys customer_ltv
+./placement
+duckfleet advise model model.duckfleet_demo.customer_journeys --limit 100
+```
+
+Read peak buffer memory against the engine limit. A positive spill count means
+DuckDB wrote intermediate data to disk. Try more memory and compare spill and
+engine time on the same input. The comfortable aggregation should report zero
+bytes spilled. In a local DuckDB 2.0.1 calibration with two threads, the window
+query took 16.8 seconds and spilled 448 MiB at 1 GiB. At 2 GiB it took 15.7 seconds
+and spilled zero bytes. Pod startup and DuckLake I/O also contribute to dbt time.
+
+## Explore failures with a demo analyst
+
+Run any case from the project directory. The tour enables only the selected node
+in a fresh schema, checks its dbt result and statement history, waits for every
+allocation to end, and checks for partial tables before removing the schema.
+The default `dbt build` excludes the tour nodes. A tour command exits successfully
+when it observes the expected failure and verifies cleanup.
+
+| Command | dbt output | DuckFleet history | Fix |
+| --- | --- | --- | --- |
+| `./failure-tour capacity` | The 30M-row sort exhausts temp disk. The message names the 1 CPU / 1Gi memory / 1Gi disk allocation and suggests `meta.platform.disk`. | The failed CTAS has `failure_kind=out_of_temp_disk`. Its isolated pod ends. | Increase the model's disk allocation or sort fewer rows. |
+| `./failure-tour warn` | The negative-order fixture returns one row. dbt reports a warning and exits successfully. | The persistent SQL succeeds and returns the failure count. | Correct the negative amount or change the rule when that value is legitimate. |
+| `./failure-tour error` | The same row fails the error-severity test and dbt exits unsuccessfully. | The persistent SQL succeeds. The artifact records `fail` and one failing row. | Correct the input or the test and rerun it. |
+| `./failure-tour policy` | Opening a 17-CPU session is outside the demo analyst's grant. | The gateway refuses the session before dispatch. The model has zero statements and zero pod allocations. | Use at most the 16 CPUs in the documented grant or request a reviewed grant change. |
+
+The command prints the invocation ID for `duckfleet history --invocation-id <id>`.
+The dbt transcript, `run_results.json`, and the verified history counts are under
+`target/failure-tour/<case>/<schema>/`. Use the named demo analyst from `policy.json`
+so the policy case exercises the documented grant.
 
 ## Test mart logic with inline rows
 
