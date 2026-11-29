@@ -383,10 +383,16 @@ provisioned this way:
    DUCKFLEET_CLUSTER=<cluster> DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
    DUCKFLEET_NAMESPACE=duckfleet-demo bash scripts/aws/deploy.sh
    ```
-4. **Public endpoint (optional).** With an ACM certificate for the host issued and
-   a DNS-only CNAME from the host to the ALB, re-run step 2 with
-   `DUCKFLEET_EXPOSURE_HOST=<host> DUCKFLEET_EXPOSURE_CERTIFICATE_ARN=<arn>`,
-   then step 3. The ALB listens on HTTPS only.
+4. **Restrict endpoint access (optional).** Use a DNS-only record and an issued ACM
+   certificate for the hostname. Re-run step 2 with `DUCKFLEET_EXPOSURE_HOST` and
+   `DUCKFLEET_EXPOSURE_CERTIFICATE_ARN`, then step 3. For an internet-facing ALB,
+   set `DUCKFLEET_EXPOSURE_ALLOWED_CIDRS` to the comma-separated public egress
+   CIDRs approved for your analysts and dbt runners. For VPN or peering clients,
+   set `DUCKFLEET_EXPOSURE_SCHEME=internal` and use DNS reachable on that network.
+   Switching an existing ALB's scheme requires a replacement and DNS cutover.
+   An unrestricted demo requires explicit `DUCKFLEET_EXPOSURE_ALLOW_PUBLIC=true`.
+   Check that an excluded client cannot establish TLS and an approved client can
+   run `dbt build` with its named credential. [Operator access settings](https://github.com/athvin/duck-fleet/blob/main/infra/README.md#restrict-clients-reaching-the-alb)
 5. **Issue an expiring user credential.** From the operator connection, create a
    credential for Alex that expires in 24 hours and apply the demo policy.
    ```sh
