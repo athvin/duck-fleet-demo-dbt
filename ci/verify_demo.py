@@ -1,4 +1,5 @@
 """Build on a disposable gateway with the documented analyst policy."""
+from collections import Counter
 from contextlib import contextmanager
 import datetime as dt
 import json
@@ -23,6 +24,18 @@ def api(token, path, body=None, method=None):
         return json.load(response)
 
 
+def history(token, invocation, **extra_filters):
+    filters = {"invocation_id": invocation, "limit": 100, **extra_filters}
+    rows = []
+    while True:
+        page = api(token, "/v1/queries?" + urllib.parse.urlencode(filters))
+        rows.extend(page["queries"])
+        if not page.get("next_before"):
+            break
+        filters["before"] = page["next_before"]
+    return rows
+
+
 def verify(token, started, env):
     results = json.loads(Path("target/run_results.json").read_text())
     manifest = json.loads(Path("target/manifest.json").read_text())
@@ -35,14 +48,13 @@ def verify(token, started, env):
     assert {node.rsplit(".", 1)[-1] for node in units} == {
         "customer_ltv_joins_customers_and_aggregates_orders", "daily_revenue_groups_by_day_and_channel"}
     assert marts
-    filters = {"invocation_id": invocation, "limit": 100}
-    rows = []
-    while True:
-        page = api(token, "/v1/queries?" + urllib.parse.urlencode(filters))
-        rows.extend(page["queries"])
-        if not page.get("next_before"):
-            break
-        filters["before"] = page["next_before"]
+    rows = history(token, invocation)
+    table_models = {node for node in ids if node.startswith("model.")
+                    and manifest["nodes"][node]["config"]["materialized"] == "table"}
+    builds = history(token, invocation, statement_type="create_table_as", hide_housekeeping="true")
+    table_builds = Counter(row["model_id"] for row in builds if row["model_id"] in table_models)
+    assert table_models and table_builds == {node: 1 for node in table_models}, (table_models, table_builds)
+    assert all(row["statement_type"] == "create_table_as" and row["is_housekeeping"] is False for row in builds)
     assert ids <= {row["model_id"] for row in rows}
     assert all(row.get("tags", {}).get("team") == "demo" for row in rows)
     assert all(row["tags"].get("tier") == "transform" for row in rows if row["model_id"] in marts)
@@ -76,7 +88,8 @@ def verify(token, started, env):
     assert len(totals) == 1 and totals[0][0] == "demo" and int(totals[0][1]) > 0, totals
     unit_report = verify_unit_tests.verify(env, units)
     report = {"unit_tests": unit_report, "invocation": invocation, "dbt_nodes": len(ids), "statements": len(rows),
-              "mart_nodes": sorted(marts), "isolated_tests": sorted(heavy_ids), "engine_ms_by_team": totals}
+              "mart_nodes": sorted(marts), "isolated_tests": sorted(heavy_ids), "engine_ms_by_team": totals,
+              "create_table_as_by_table_model": dict(table_builds)}
     Path("target/verified-history.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report), flush=True)
 

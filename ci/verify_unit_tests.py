@@ -8,7 +8,7 @@ import time
 
 
 def verify(env, tests):
-    args = ["dbt", "--profiles-dir", str(Path.cwd()), "build", "--select", "test_type:unit", "--threads", "1"]
+    args = ["dbt", "--profiles-dir", str(Path.cwd()), "build", "--select", "test_type:unit"]
     target = Path("target/unit-check")
     start = time.monotonic()
     subprocess.run([*args, "--target-path", str(target)], env=env, check=True)

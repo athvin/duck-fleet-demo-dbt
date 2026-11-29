@@ -5,15 +5,19 @@ unit_tests:
     model: customer_ltv
     given:
       - input: ref('raw_events')
-        rows:
-          - {customer_id: 1, event_at: '2026-01-01 09:00:00', amount: 10.25}
-          - {customer_id: 1, event_at: '2026-01-02 12:00:00', amount: 4.75}
-          - {customer_id: 2, event_at: '2026-01-01 11:00:00', amount: 3.50}
-          - {customer_id: 3, event_at: '2026-01-02 10:00:00', amount: 100.00}
+        format: sql
+        rows: |
+          select * from (values
+            (1, timestamp '2026-01-01 09:00:00', 10.25),
+            (1, timestamp '2026-01-02 12:00:00', 4.75),
+            (2, timestamp '2026-01-01 11:00:00', 3.50),
+            (3, timestamp '2026-01-02 10:00:00', 100.00)
+          ) events(customer_id, event_at, amount)
       - input: ref('stg_customers')
-        rows:
-          - {customer_id: 1, name: Ada, region: west}
-          - {customer_id: 2, name: Eli, region: east}
+        format: sql
+        rows: |
+          select * from (values (1, 'Ada', 'west'), (2, 'Eli', 'east'))
+          customers(customer_id, name, region)
     expect:
       rows:
         - {customer_id: 1, name: Ada, region: west, orders: 2, lifetime_value: 15.00, first_order_at: '2026-01-01 09:00:00', last_order_at: '2026-01-02 12:00:00'}
@@ -23,11 +27,14 @@ unit_tests:
     model: daily_revenue
     given:
       - input: ref('raw_events')
-        rows:
-          - {event_at: '2026-01-01 09:00:00', channel: web, amount: 1.25}
-          - {event_at: '2026-01-01 15:00:00', channel: web, amount: 2.50}
-          - {event_at: '2026-01-01 16:00:00', channel: mobile, amount: 4.00}
-          - {event_at: '2026-01-02 09:00:00', channel: web, amount: 8.75}
+        format: sql
+        rows: |
+          select * from (values
+            (timestamp '2026-01-01 09:00:00', 'web', 1.25),
+            (timestamp '2026-01-01 15:00:00', 'web', 2.50),
+            (timestamp '2026-01-01 16:00:00', 'mobile', 4.00),
+            (timestamp '2026-01-02 09:00:00', 'web', 8.75)
+          ) events(event_at, channel, amount)
     expect:
       rows:
         - {day: '2026-01-01', channel: web, orders: 2, revenue: 3.75}
