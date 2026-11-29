@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: athvin/duck-fleet
-          ref: 148b8e03df9cc57001f1dfe56c933333f8f6b6cf
+          ref: 5c2b02c809bf9e317209911e5e79040db9135a93
           path: platform
           persist-credentials: false
       - name: Start a disposable gateway and workers
@@ -49,6 +49,10 @@ jobs:
           "$RUNNER_TEMP/group-python/bin/pip" install PyYAML==6.0.3
           source .duckfleet/env
           PATH="$RUNNER_TEMP/group-adapter:$PATH" "$RUNNER_TEMP/group-python/bin/python" ci/verify_groups.py
+      - name: Verify a fresh build and incremental replay with an analyst token
+        run: |
+          source .duckfleet/env
+          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_as_analyst.py --threads 1 --raw-events-cpu 2
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -58,4 +62,5 @@ jobs:
             target/verified-incremental.json
             target/verified-groups.json
             target/run_results.json
+            target/verify/*/verification.json
           if-no-files-found: ignore
