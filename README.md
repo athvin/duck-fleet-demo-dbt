@@ -16,13 +16,35 @@ Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
 runs the model on, and removes. A model that names none stays on the
 persistent tier. See `dbt_project.yml` and `models/marts/raw_events.sql`.
 
-Tests can be sized too. The full build contains **25 nodes** (one seed, eight
-models, one snapshot, thirteen data tests and two unit tests). `raw_revenue_reconciles` rescans the 30 million
+Tests can be sized too. The full build contains **39 nodes** (one seed, nineteen
+models, one snapshot, sixteen data tests and two unit tests). `raw_revenue_reconciles` rescans the 30 million
 source events and compares their total revenue with the daily mart.
 `raw_event_ids_are_unique` checks the event key across the whole table.
 Each requests its own 2 CPU, 4 GiB memory and 2 GiB disk pod under the demo
-analyst policy. The eleven other tests run on the persistent worker. Run
+analyst policy. The fourteen other data tests and both unit tests run on the persistent worker. Run
 `./placement` after the build to see the tier and size of each test.
+
+## Follow an order through the shop
+
+Four generated tables model customers, products, orders and order lines. At
+scale 1 they contain 2,000 customers, 500 products, 100,000 orders and 400,000
+lines. Each count grows with `demo_scale`. Stable integer keys, fixed dates
+and deterministic attributes reproduce the same shop on every full refresh.
+The `customers` seed remains the separate 200-customer event demo fixture.
+
+The two small dimensions build on the persistent worker. The orders and lines
+share a 2 CPU / 4Gi / 2Gi isolated pod within their dbt invocation. Four staging
+views run on the persistent tier. `stg_shop_orders` assigns each order its
+customer sequence before it joins to the lines. The isolated `order_line_facts`
+mart joins all four relations into one 37-column row per order line, including
+list price, discount, net revenue and cost. `customer_order_metrics` counts
+distinct products and orders per customer. The persistent `shop_customer_activity`
+view exposes those totals. Three relationship tests check every generated foreign key.
+
+```sh
+dbt build --select +shop_customer_activity
+dbt show --inline "select * from {{ ref('shop_customer_activity') }} order by customer_id limit 5"
+```
 
 ## Test mart logic with inline rows
 

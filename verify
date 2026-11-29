@@ -132,10 +132,15 @@ def check_rows(env, target, fact_count, phase, errors, scale):
     counts = {"customers": 200, "stg_customers": 200, "stg_customer_regions": 200,
               "customer_regions": 200, "customer_region_history": 200, "raw_events": 30_000_000 * scale,
               "daily_revenue": 1320, "customer_ltv": 200, "top_customers": 10, "fact_events": fact_count}
+    counts.update(shop_customers=2_000 * scale, shop_products=500 * scale, shop_orders=100_000 * scale,
+                  shop_order_lines=400_000 * scale, order_line_facts=400_000 * scale,
+                  customer_order_metrics=2_000 * scale, shop_customer_activity=2_000 * scale)
     fields = ["(select count(*) from {{ ref('" + name + "') }}) as " + name for name in counts]
     fields.extend(["(select min(event_id) from {{ ref('fact_events') }}) as first_id",
                    "(select max(event_id) from {{ ref('fact_events') }}) as last_id"])
-    counts.update(first_id=0, last_id=fact_count - 1)
+    fields.append("(select count(*) from {{ ref('shop_customer_activity') }} where orders <> 50 "
+                  "or latest_order_sequence <> orders or distinct_products < 1) as invalid_customers")
+    counts.update(first_id=0, last_id=fact_count - 1, invalid_customers=0)
     command = ["dbt", "--profiles-dir", ".", "show", "--inline", "select " + ", ".join(fields),
                "--output", "json", "--vars", json.dumps({"demo_scale": scale}), "--target-path", str(target)]
     output = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
