@@ -30,7 +30,13 @@ def verify(token, env, api):
         rows = api(token, "/v1/system/query", {"sql": sql, "parameters": bounds})["rows"]
         assert len(rows) == 1 and int(rows[0][0]) > 0, (invocation, rows)
         keys = ["statements", "read_samples", "bytes_read", "write_samples", "bytes_written", "engine_ms"]
-        return {"invocation": invocation, **dict(zip(keys, rows[0]))}
+        writes = """SELECT statement_type, rows_inserted, rows_updated, rows_deleted
+            FROM duckfleet_system.query_history
+            WHERE accepted_at >= $1 AND accepted_at < $2 AND invocation_id = $3 AND model_id = $4
+                AND rows_inserted IS NOT NULL"""
+        actions = api(token, "/v1/system/query", {"sql": writes, "parameters": bounds})["rows"]
+        return {"invocation": invocation, **dict(zip(keys, rows[0])),
+                "write_actions": [[kind, int(ins), int(upd), int(deleted)] for kind, ins, upd, deleted in actions]}
 
     def build(strategy, cutoff, full_refresh=False):
         args = ["dbt", "--profiles-dir", ".", "build", "--select", "fact_events",
@@ -52,5 +58,11 @@ def verify(token, env, api):
     report = {"initial_merge": measure(initial), "incremental_merge": build("merge", 1_010_000),
               "full_refresh_delete_insert": build("delete+insert", 1_000_000, full_refresh=True),
               "incremental_delete_insert": build("delete+insert", 1_010_000)}
+    # Other writes in the invocation can build staging tables. Check the actions
+    # on the incremental target separately from the staging CTAS.
+    merge = [action[1:] for action in report["incremental_merge"]["write_actions"]]
+    delete_insert = [action[1:] for action in report["incremental_delete_insert"]["write_actions"]]
+    assert [10_000, 1_000, 0] in merge, merge
+    assert [0, 0, 1_000] in delete_insert and [11_000, 0, 0] in delete_insert, delete_insert
     Path("target/verified-incremental.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report), flush=True)
