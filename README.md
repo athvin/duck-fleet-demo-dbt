@@ -66,6 +66,13 @@ removes its own schema and saves the invocations, counts, elapsed time and any
 differences under `target/verify/<schema>/verification.json`. A difference or a
 default-scale run taking ten minutes or more exits nonzero.
 
+The **Verify the demo on EKS** workflow runs nightly at 09:19 UTC and can be
+dispatched on main before a release. Configure the repository secret
+`DUCKFLEET_DEMO_ANALYST_TOKEN` with a named credential carrying the demo policy.
+Renew it before expiration. The workflow uses the public demo HTTPS endpoint
+by default. Set the repository variable `DUCKFLEET_DEMO_URL` to verify another
+EKS endpoint reachable by the runner.
+
 ## Run it
 
 ```sh
