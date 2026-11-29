@@ -1,0 +1,35 @@
+version: 2
+
+unit_tests:
+  - name: customer_ltv_joins_customers_and_aggregates_orders
+    model: customer_ltv
+    given:
+      - input: ref('raw_events')
+        rows:
+          - {customer_id: 1, event_at: '2026-01-01 09:00:00', amount: 10.25}
+          - {customer_id: 1, event_at: '2026-01-02 12:00:00', amount: 4.75}
+          - {customer_id: 2, event_at: '2026-01-01 11:00:00', amount: 3.50}
+          - {customer_id: 3, event_at: '2026-01-02 10:00:00', amount: 100.00}
+      - input: ref('stg_customers')
+        rows:
+          - {customer_id: 1, name: Ada, region: west}
+          - {customer_id: 2, name: Eli, region: east}
+    expect:
+      rows:
+        - {customer_id: 1, name: Ada, region: west, orders: 2, lifetime_value: 15.00, first_order_at: '2026-01-01 09:00:00', last_order_at: '2026-01-02 12:00:00'}
+        - {customer_id: 2, name: Eli, region: east, orders: 1, lifetime_value: 3.50, first_order_at: '2026-01-01 11:00:00', last_order_at: '2026-01-01 11:00:00'}
+
+  - name: daily_revenue_groups_by_day_and_channel
+    model: daily_revenue
+    given:
+      - input: ref('raw_events')
+        rows:
+          - {event_at: '2026-01-01 09:00:00', channel: web, amount: 1.25}
+          - {event_at: '2026-01-01 15:00:00', channel: web, amount: 2.50}
+          - {event_at: '2026-01-01 16:00:00', channel: mobile, amount: 4.00}
+          - {event_at: '2026-01-02 09:00:00', channel: web, amount: 8.75}
+    expect:
+      rows:
+        - {day: '2026-01-01', channel: web, orders: 2, revenue: 3.75}
+        - {day: '2026-01-01', channel: mobile, orders: 1, revenue: 4.00}
+        - {day: '2026-01-02', channel: web, orders: 1, revenue: 8.75}

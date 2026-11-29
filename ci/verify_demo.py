@@ -9,6 +9,8 @@ import urllib.parse
 import urllib.request
 import uuid
 
+import verify_unit_tests
+
 
 def api(token, path, body=None, method=None):
     request = urllib.request.Request(
@@ -21,13 +23,17 @@ def api(token, path, body=None, method=None):
         return json.load(response)
 
 
-def verify(token, started):
+def verify(token, started, env):
     results = json.loads(Path("target/run_results.json").read_text())
     manifest = json.loads(Path("target/manifest.json").read_text())
     invocation = results["metadata"]["invocation_id"]
     ids = {node["unique_id"] for node in results["results"]}
     assert ids and all(node["status"] in {"success", "pass"} for node in results["results"])
-    marts = {node for node in ids if "marts" in Path(manifest["nodes"][node]["original_file_path"]).parts}
+    marts = {node for node in ids if node.startswith("model.")
+             and "marts" in Path(manifest["nodes"][node]["original_file_path"]).parts}
+    units = {node for node in ids if node.startswith("unit_test.")}
+    assert {node.rsplit(".", 1)[-1] for node in units} == {
+        "customer_ltv_joins_customers_and_aggregates_orders", "daily_revenue_groups_by_day_and_channel"}
     assert marts
     filters = {"invocation_id": invocation, "limit": 100}
     rows = []
@@ -52,7 +58,7 @@ def verify(token, started):
             assert row["selected_mode"] == "isolated"
             assert (row["selected_cpu"], row["selected_memory_bytes"], row["selected_disk_bytes"]) == (2, 4 << 30, 2 << 30)
             test_pods[node].add(row["worker_id"])
-        elif node in test_ids:
+        elif node in test_ids or node in units:
             assert row["selected_mode"] == "persistent", node
     assert all(len(pods) == 1 for pods in test_pods.values())
     assert len(set.union(*test_pods.values())) == len(heavy_ids)
@@ -68,7 +74,8 @@ def verify(token, started):
         GROUP BY tags ->> 'team' ORDER BY engine_ms DESC"""
     totals = api(token, "/v1/system/query", {"sql": query, "parameters": bounds})["rows"]
     assert len(totals) == 1 and totals[0][0] == "demo" and int(totals[0][1]) > 0, totals
-    report = {"invocation": invocation, "dbt_nodes": len(ids), "statements": len(rows),
+    unit_report = verify_unit_tests.verify(env, units)
+    report = {"unit_tests": unit_report, "invocation": invocation, "dbt_nodes": len(ids), "statements": len(rows),
               "mart_nodes": sorted(marts), "isolated_tests": sorted(heavy_ids), "engine_ms_by_team": totals}
     Path("target/verified-history.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report), flush=True)
@@ -95,7 +102,7 @@ def main():
         # 30M-row input and 8Gi envelope, with two CPUs available per mart.
         subprocess.run(["dbt", "--profiles-dir", ".", "build", "--threads", "1",
                         "--vars", '{"raw_events_cpu": 2}'], env=env, check=True)
-        verify(token, started)
+        verify(token, started, env)
 
 
 if __name__ == "__main__":

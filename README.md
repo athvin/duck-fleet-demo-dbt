@@ -15,13 +15,27 @@ Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
 runs the model on, and removes. A model that names none stays on the
 persistent tier. See `dbt_project.yml` and `models/marts/raw_events.sql`.
 
-Tests can be sized too. The full build contains **18 nodes** (one seed, five
-models and twelve tests). `raw_revenue_reconciles` rescans the 30 million
+Tests can be sized too. The full build contains **20 nodes** (one seed, five
+models, twelve data tests and two unit tests). `raw_revenue_reconciles` rescans the 30 million
 source events and compares their total revenue with the daily mart.
 `raw_event_ids_are_unique` checks the event key across the whole table.
 Each requests its own 2 CPU, 4 GiB memory and 2 GiB disk pod under the demo
 analyst policy. The ten other tests run on the persistent worker. Run
 `./placement` after the build to see the tier and size of each test.
+
+## Test mart logic with inline rows
+
+With dbt-duckfleet v0.1.12 or later, a full build also checks two unit tests on
+the persistent worker. The customer lifetime value fixture includes an unmatched
+customer and checks each matched customer's order count, spend, and first and
+last order timestamps. The daily revenue fixture checks that orders on the same
+day and channel are summed and that different days and channels stay separate.
+
+After the first build, run just these fixtures with `dbt build --select test_type:unit`.
+To see dbt's row diff, change the expected web revenue on 1 January in
+`models/unit_tests.yml` from `3.75` to `9.99` and rerun the command. The build
+fails and displays `9.99 -> 3.75` in the revenue column. Restore `3.75` to pass
+both tests.
 
 ## Install
 
