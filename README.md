@@ -175,15 +175,27 @@ provisioned this way:
    a DNS-only CNAME from the host to the ALB, re-run step 2 with
    `DUCKFLEET_EXPOSURE_HOST=<host> DUCKFLEET_EXPOSURE_CERTIFICATE_ARN=<arn>`,
    then step 3. The ALB listens on HTTPS only.
-5. **Give each user a token.** With the operator token, issue a named credential
-   and grant it compute (the token is shown once):
+5. **Issue an expiring user credential.** From the operator connection, create a
+   credential for Alex that expires in 24 hours and apply the demo policy.
    ```sh
-   curl -X POST -H "Authorization: Bearer $OPERATOR_TOKEN" -H 'Content-Type: application/json' \
-     "$DUCKFLEET_URL/v1/credentials" -d '{"principal":"alex"}'
-   duckfleet policy alex --file policy.json   # roles ["analyst"], persistent + isolated grants
+   credential=$(curl -fsS -H "Authorization: Bearer $OPERATOR_TOKEN" \
+     -H 'Content-Type: application/json' "$DUCKFLEET_URL/v1/credentials" \
+     -d '{"principal":"alex","expires_seconds":86400}')
+   credential_id=$(printf '%s\n' "$credential" | jq -er '.credential_id')
+   DUCKFLEET_TOKEN="$OPERATOR_TOKEN" duckfleet policy alex --file policy.json
+   printf '%s\n' "$credential" | jq -er '.token'
+   unset credential
    ```
-   `policy.json` here grants the persistent `small` pool and isolated pods up to
-   3 CPU / 8Gi / 10Gi disk, enough for every model in this project.
+   Give the printed user token to Alex through your private credential channel.
+   Keep the credential ID for revocation. The policy grants the persistent
+   `small` pool and isolated pods up to 3 CPU, 8Gi memory and 10Gi disk.
+
+   To check expiry and last use, or to end access early, run these commands
+   with the operator connection.
+   ```sh
+   DUCKFLEET_TOKEN="$OPERATOR_TOKEN" duckfleet credentials list
+   DUCKFLEET_TOKEN="$OPERATOR_TOKEN" duckfleet credentials revoke "$credential_id"
+   ```
 6. **Stop paying when idle.** This scales the gateway, workers, and PostgreSQL
    to zero and keeps the data:
    ```sh
