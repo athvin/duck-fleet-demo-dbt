@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Verify a fresh demo and its incremental replay using an analyst credential."""
+import argparse
+from collections import defaultdict
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "ci"))
+from gateway import api, history
+
+FACT = "model.duckfleet_demo.fact_events"
+GIB = 1 << 30
+
+
+def bytes_in(value):
+    match = re.fullmatch(r"(\d+)(Ki|Mi|Gi|Ti)?", str(value))
+    if not match:
+        raise ValueError(f"unrecognized compute quantity {value!r}")
+    return int(match[1]) * {None: 1, "Ki": 1 << 10, "Mi": 1 << 20, "Gi": GIB, "Ti": 1 << 40}[match[2]]
+
+
+def placement(node):
+    platform = (node.get("config", {}).get("meta") or {}).get("platform", {})
+    size = any(key in platform for key in ("cpu", "memory", "disk"))
+    return ("isolated" if size else "persistent", None if size else platform.get("pool", "small"),
+            int(platform.get("cpu", 1)), bytes_in(platform.get("memory", "1Gi")),
+            bytes_in(platform.get("disk", "2Gi")))
+
+
+def inspect_build(target, phase, token, errors):
+    manifest = json.loads((target / "manifest.json").read_text())
+    results = json.loads((target / "run_results.json").read_text())
+    invocation = results["metadata"]["invocation_id"]
+    nodes = {k: v for k, v in {**manifest["nodes"], **manifest.get("unit_tests", {})}.items()
+             if v.get("package_name") == "duckfleet_demo"
+             and v["resource_type"] in {"model", "seed", "test", "unit_test", "snapshot"}
+             and v.get("config", {}).get("materialized") != "ephemeral"}
+    if phase == "incremental":
+        nodes = {k: v for k, v in nodes.items() if k == FACT or
+                 (v["resource_type"] in {"test", "unit_test"} and FACT in v.get("depends_on", {}).get("nodes", []))}
+    statuses = {row["unique_id"]: row["status"] for row in results["results"]}
+    observed = defaultdict(set)
+    pods = set()
+    for row in history(token, invocation):
+        node = row["model_id"]
+        if node not in nodes:
+            continue
+        observed[node].add(tuple(row.get(k) for k in
+                                ("selected_mode", "selected_pool", "selected_cpu", "selected_memory_bytes", "selected_disk_bytes")))
+        if row["selected_mode"] == "isolated" and row.get("worker_id"):
+            pods.add(row["worker_id"])
+    for node in sorted(nodes.keys() | statuses.keys()):
+        if node not in nodes:
+            errors.append(f"{phase} executed unexpected node {node}")
+            continue
+        expected = "pass" if nodes[node]["resource_type"] in {"test", "unit_test"} else "success"
+        if statuses.get(node) != expected:
+            errors.append(f"{phase} {node} status expected {expected}, got {statuses.get(node, 'missing')}")
+        desired = placement(nodes[node])
+        if observed[node] != {desired}:
+            errors.append(f"{phase} {node} placement expected {desired}, got {list(observed[node])}")
+    return {"invocation": invocation, "node_count": len(statuses), "pods": sorted(pods)}
+
+
+def check_pods(token, started, builds, errors):
+    sql = """SELECT pod_name, started_at, ended_at FROM duckfleet_system.compute_history
+        WHERE requested_at >= $1 AND requested_at < $2 AND invocation_id = $3"""
+    deadline = time.monotonic() + 90
+    while True:
+        pending = []
+        for phase, build in builds.items():
+            params = [started.isoformat(), (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1)).isoformat(),
+                      build["invocation"]]
+            allocations = api(token, "/v1/system/query", {"sql": sql, "parameters": params})["rows"]
+            active = [row[0] for row in allocations if not row[2]]
+            recorded = {row[0] for row in allocations if row[1]}
+            missing = set(build["pods"]) - recorded
+            if active or missing:
+                pending.append(f"{phase} pods still live {active}, missing allocation evidence {sorted(missing)}")
+        if not pending or time.monotonic() >= deadline:
+            errors.extend(pending)
+            return
+        time.sleep(2)
+
+
+def check_rows(env, target, fact_count, phase, errors):
+    counts = {"customers": 200, "stg_customers": 200, "raw_events": 30_000_000,
+              "daily_revenue": 1320, "customer_ltv": 200, "top_customers": 10, "fact_events": fact_count}
+    fields = ["(select count(*) from {{ ref('" + name + "') }}) as " + name for name in counts]
+    fields.extend(["(select min(event_id) from {{ ref('fact_events') }}) as first_id",
+                   "(select max(event_id) from {{ ref('fact_events') }}) as last_id"])
+    counts.update(first_id=0, last_id=fact_count - 1)
+    command = ["dbt", "--profiles-dir", ".", "show", "--inline", "select " + ", ".join(fields),
+               "--output", "json", "--target-path", str(target)]
+    output = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    rows = [json.loads(line) for line in output.stdout.splitlines() if line.startswith('[{')]
+    if output.returncode or len(rows) != 1 or len(rows[0]) != 1:
+        raise RuntimeError(f"{phase} row-count query failed\n{output.stdout}")
+    actual = rows[0][0]
+    for name, expected in counts.items():
+        if actual.get(name) != expected:
+            errors.append(f"{phase} {name} expected {expected:,}, got {actual.get(name)!r}")
+    return actual
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--threads", type=int, help="override the project thread count")
+    parser.add_argument("--raw-events-cpu", type=int, default=3, help="CPUs for the generated raw_events model")
+    args = parser.parse_args()
+    if not all(os.environ.get(key) for key in ("DUCKFLEET_URL", "DUCKFLEET_TOKEN")):
+        parser.error("set DUCKFLEET_URL and DUCKFLEET_TOKEN to the gateway URL and your analyst token")
+    if not shutil.which("dbt"):
+        parser.error("install dbt-duckfleet to put dbt on PATH")
+    os.chdir(ROOT)
+    schema = "demo_verify_" + uuid.uuid4().hex
+    env = {**os.environ, "DUCKFLEET_SCHEMA": schema}
+    token = env["DUCKFLEET_TOKEN"]
+    target = Path("target/verify") / schema
+    target.mkdir(parents=True)
+    errors, builds = [], {}
+    start = time.monotonic()
+    started = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)
+    dbt = ["dbt", "--profiles-dir", "."]
+    subprocess.run([*dbt, "deps"], env=env, check=True)
+    try:
+        for phase, count, selection in [("fresh", 1_000_000, ["--full-refresh"]),
+                                        ("incremental", 1_010_000, ["--select", "fact_events"])]:
+            dest = target / phase
+            variables = json.dumps({"event_cutoff": count, "raw_events_cpu": args.raw_events_cpu})
+            command = [*dbt, "build", *selection, "--vars", variables, "--target-path", str(dest)]
+            if args.threads:
+                command.extend(["--threads", str(args.threads)])
+            result = subprocess.run(command, env=env)
+            if not (dest / "run_results.json").exists():
+                errors.append(f"{phase} dbt build exited {result.returncode} without a run_results.json artifact")
+                break
+            builds[phase] = inspect_build(dest, phase, token, errors)
+            if result.returncode:
+                errors.append(f"{phase} dbt build exited {result.returncode}")
+                break
+            builds[phase]["row_counts"] = check_rows(env, dest / "counts", count, phase, errors)
+    finally:
+        try:
+            check_pods(token, started, builds, errors)
+        finally:
+            clean = subprocess.run([*dbt, "run-operation", "cleanup_verification", "--args",
+                                    json.dumps({"schema": schema}), "--target-path", str(target / "cleanup")], env=env)
+            if clean.returncode:
+                errors.append(f"could not remove verification schema {schema}")
+    seconds = round(time.monotonic() - start, 2)
+    if seconds >= 600:
+        errors.append(f"elapsed {seconds:.2f}s exceeds the 600s default-scale budget")
+    report = {"schema": schema, "elapsed_seconds": seconds, "builds": builds, "differences": errors}
+    path = target / "verification.json"
+    path.write_text(json.dumps(report, indent=2) + "\n")
+    for error in errors:
+        print(f"  - {error}", file=sys.stderr)
+    print(f"{'FAIL' if errors else 'PASS'} in {seconds}s. Evidence: {path}")
+    return bool(errors)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Verification failed: {error}")
