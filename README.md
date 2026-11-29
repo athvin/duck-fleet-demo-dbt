@@ -35,28 +35,31 @@ so unlink any other dbt first if you have one.
 
 Linux builds need glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or later).
 
-You also need **kubectl**, with a kubeconfig context for the cluster running
-DuckFleet, plus whatever credentials that context needs (for EKS, a valid AWS
-SSO login).
-
 ## Run it
 
+Your operator gives you the gateway's HTTPS address and a token (Operators,
+steps 4 and 5). Nothing else is needed: no kubectl, no cluster credentials.
+
 ```sh
-cp .env.example .env        # once; set DUCKFLEET_KUBE_CONTEXT
-./connect                   # token + port-forward to the gateway
-source .duckfleet/env       # once per shell: DUCKFLEET_URL and DUCKFLEET_TOKEN
+export DUCKFLEET_URL=https://duckfleet.example.com
+export DUCKFLEET_TOKEN=...      # your token, issued once
 
 dbt deps                    # dbt_utils, dbt_expectations: ordinary dbt packages
 dbt build                   # plain dbt
 ./placement                 # where each model ran, from DuckFleet's query_history
 ```
 
-If the gateway is exposed directly (see Operators, step 4), skip `./connect` and
-export your own URL and token instead:
+### Without an exposed endpoint
+
+If the gateway isn't exposed yet, `./connect` reaches it through a kubectl
+port-forward instead. That needs **kubectl** with a context for the cluster
+running DuckFleet, plus whatever credentials it needs (for EKS, a valid AWS SSO
+login):
 
 ```sh
-export DUCKFLEET_URL=https://duckfleet.internal.example.com
-export DUCKFLEET_TOKEN=...      # your token, issued once (see Operators, step 5)
+cp .env.example .env        # once; set DUCKFLEET_KUBE_CONTEXT
+./connect                   # token + port-forward to the gateway
+source .duckfleet/env       # once per shell: DUCKFLEET_URL and DUCKFLEET_TOKEN
 ```
 
 From there it's just dbt: `dbt run -s daily_revenue`, `dbt test`, `dbt debug`.
@@ -121,10 +124,13 @@ provisioned this way:
    DUCKFLEET_CLUSTER=<cluster> DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
    DUCKFLEET_NAMESPACE=duckfleet-demo bash scripts/aws/deploy.sh
    ```
-4. **Public endpoint (optional).** With an ACM certificate for the host issued and
-   a DNS-only CNAME from the host to the ALB, re-run step 2 with
+4. **HTTPS endpoint.** Request an ACM certificate for the host and publish its
+   validation CNAME. Once it is issued, re-run step 2 with
    `DUCKFLEET_EXPOSURE_HOST=<host> DUCKFLEET_EXPOSURE_CERTIFICATE_ARN=<arn>`,
-   then step 3. The ALB listens on HTTPS only.
+   then step 3, then point a CNAME from the host to the ALB hostname
+   (`kubectl get ingress duckfleet`). The ALB listens on HTTPS only. On
+   Cloudflare keep both records **DNS only**: its proxy cuts requests off at 100s,
+   and a heavy model is one long request.
 5. **Give each user a token.** With the operator token, issue a named credential
    and grant it compute (the token is shown once):
    ```sh
