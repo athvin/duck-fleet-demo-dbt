@@ -112,6 +112,17 @@ memory was below 25% of the DuckDB limit. Missing observations display as
 `n/a`. The SQL status is followed by the dbt verdict when the artifact is
 available. Totals show the two observed usage meters and their combined cost.
 
+The 30-million-row Kubernetes build produced these three rows. The total covers
+all 20 nodes. [Kubernetes run and complete report](https://github.com/athvin/duck-fleet-demo-dbt/actions/runs/46269726278)
+
+```text
+NODE                               TIER      CPU  RAM  DISK  STMTS  WALL_s  WAIT_s  ENGINE_s  PEAK/LIMIT  SPILL  INSERT/UPDATE/DELETE  READ    WRITE   STATUS             FLAGS
+model.duckfleet_demo.raw_events    isolated  2    8Gi  2Gi   5      15.784  6.618   5.349     32.8Mi/4Gi  0      30000000/0/0          0       444Mi   succeeded/success  WAIT>ENGINE,LOW-MEM
+model.duckfleet_demo.fact_events   isolated  2    4Gi  2Gi   3      15.204  6.032   0.305     65.1Mi/2Gi  0      1000000/0/0           16.5Mi  14.8Mi  succeeded/success  WAIT>ENGINE,LOW-MEM
+model.duckfleet_demo.customer_ltv  isolated  2    4Gi  2Gi   5      12.445  6.336   0.781     351Mi/2Gi   0      200/0/0               323Mi   7.82Ki  succeeded/success  WAIT>ENGINE,LOW-MEM
+TOTAL  nodes=20  wall_s=152.945  wait_s=37.718  engine_s=10.551  observed_cost=$0.005592  engine_cost=$0.000631  reserved_cost=$0.004961
+```
+
 The same IDs work from the CLI:
 
 ```sh
