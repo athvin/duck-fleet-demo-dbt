@@ -16,8 +16,8 @@ Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
 runs the model on, and removes. A model that names none stays on the
 persistent tier. See `dbt_project.yml` and `models/marts/raw_events.sql`.
 
-Tests can be sized too. The full build contains **22 nodes** (one seed, six
-models, thirteen data tests and two unit tests). `raw_revenue_reconciles` rescans the 30 million
+Tests can be sized too. The full build contains **25 nodes** (one seed, eight
+models, one snapshot, thirteen data tests and two unit tests). `raw_revenue_reconciles` rescans the 30 million
 source events and compares their total revenue with the daily mart.
 `raw_event_ids_are_unique` checks the event key across the whole table.
 Each requests its own 2 CPU, 4 GiB memory and 2 GiB disk pod under the demo
@@ -230,6 +230,31 @@ dbt build --select fact_events --vars '{event_cutoff: 1010000, event_incremental
 ```
 
 In each placement report, the `fact_events` row gives engine time and the sum of captured read and write bytes for that invocation. `n/a` means no statement recorded that metric.
+
+The first build snapshots each customer's region as of January 1, 2026. Advance
+the source to its February 1 revision and rebuild the snapshot and serving view.
+
+```sh
+dbt build --select stg_customer_regions customer_regions customer_region_history --vars '{customer_region_revision: 2}'
+```
+
+Customers 1, 2 and 3 move from south, east and west to north, west and east,
+respectively. The other 197 keep their open version. Repeating revision 2
+leaves 203 versions for 200 customers. The view uses an inclusive start and
+an exclusive end. For customer 1, this query returns south on January 31 and
+north on February 1.
+
+```sql
+select dates.as_of, h.region
+from (values (timestamp '2026-01-31'), (timestamp '2026-02-01')) dates(as_of)
+join demo.customer_region_history h
+  on h.customer_id = 1 and dates.as_of >= h.valid_from
+ and (h.valid_to is null or dates.as_of < h.valid_to)
+order by dates.as_of;
+```
+
+Use the schema from your dbt profile in place of `demo` if you changed it.
+
 
 A [hosted Kind run](https://github.com/athvin/duck-fleet-demo-dbt/actions/runs/46262211563) recorded the following totals for `fact_events`. The merge rerun read about 12% and wrote about 1.2% of the first build's bytes. Your totals can vary with the storage layout.
 
