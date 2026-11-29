@@ -1,0 +1,18 @@
+version: 2
+models:
+  - name: shop_orders
+    columns:
+      - name: customer_id
+        data_tests:
+          - relationships:
+              arguments: {to: "ref('shop_customers')", field: customer_id}
+  - name: shop_order_lines
+    columns:
+      - name: order_id
+        data_tests:
+          - relationships:
+              arguments: {to: "ref('shop_orders')", field: order_id}
+      - name: product_id
+        data_tests:
+          - relationships:
+              arguments: {to: "ref('shop_products')", field: product_id}

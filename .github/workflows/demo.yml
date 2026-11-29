@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: athvin/duck-fleet
-          ref: 442db7e99cc0cb8f4dc33bc5ab48426d3ee9bb4a
+          ref: bb4079dcec157b130dca0fe71b7dd891d7626811
           path: platform
           persist-credentials: false
       - name: Start a disposable gateway and workers
@@ -28,12 +28,15 @@ jobs:
           make test-k8s
       - name: Build the demo and verify user-visible session tags
         env:
+          GH_TOKEN: ${{ github.token }}
           DUCKFLEET_KUBE_CONTEXT: kind-demo-ci
           DUCKFLEET_NAMESPACE: duckfleet-dev
         run: |
-          container=$(docker create duckfleet-dbt:local)
-          docker cp "$container:/usr/local/bin/dbt" "$RUNNER_TEMP/dbt"
-          docker rm "$container"
+          dest=$(mktemp -d)
+          gh release download duckfleet-v0.1.15 --repo athvin/dbt --dir "$dest" \
+            --pattern dbt-linux-x86_64.tar.gz --pattern dbt-linux-x86_64.tar.gz.sha256
+          (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar xzf dbt-linux-x86_64.tar.gz dbt)
+          cp "$dest/dbt" "$RUNNER_TEMP/dbt"
           ./connect
           source .duckfleet/env
           PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_demo.py
@@ -46,7 +49,7 @@ jobs:
       - name: Verify a fresh build and incremental replay with an analyst token
         run: |
           source .duckfleet/env
-          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_as_analyst.py --threads 1 --raw-events-cpu 2
+          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_as_analyst.py --threads 1 --raw-events-cpu 2 --measure-storage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

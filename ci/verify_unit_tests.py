@@ -21,7 +21,7 @@ def verify(env, tests):
         project = Path(tmp)
         shutil.copytree("models", project / "models")
         shutil.copy2("dbt_project.yml", project / "dbt_project.yml")
-        for entry in ["packages.yml", "package-lock.yml", "dbt_packages", "seeds", "tests"]:
+        for entry in ["packages.yml", "package-lock.yml", "dbt_packages", "seeds", "tests", "macros", "snapshots"]:
             (project / entry).symlink_to(Path(entry).resolve())
         fixture = project / "models/unit_tests.yml"
         correct = fixture.read_text()

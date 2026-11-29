@@ -15,7 +15,8 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "ci"))
-from gateway import check_pods, history
+from gateway import api, check_pods, history
+from verify_snapshot import verify as verify_snapshot
 
 FACT = "model.duckfleet_demo.fact_events"
 GIB = 1 << 30
@@ -71,15 +72,56 @@ def inspect_build(target, phase, token, errors):
     return {"invocation": invocation, "node_count": len(statuses), "pods": sorted(pods)}
 
 
-def check_rows(env, target, fact_count, phase, errors):
-    counts = {"customers": 200, "stg_customers": 200, "raw_events": 30_000_000,
+def measure(token, env, target, started, invocation, manifest):
+    end = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1)
+    sql = """SELECT selected_cpu, selected_memory_bytes, selected_disk_bytes,
+                    max(peak_buffer_memory_bytes), count(peak_buffer_memory_bytes)
+             FROM duckfleet_system.query_history
+             WHERE accepted_at >= $1 AND accepted_at < $2 AND invocation_id = $3
+             GROUP BY selected_cpu, selected_memory_bytes, selected_disk_bytes
+             ORDER BY selected_cpu, selected_memory_bytes, selected_disk_bytes"""
+    profiles = api(token, "/v1/system/query",
+                   {"sql": sql, "parameters": [started.isoformat(), end.isoformat(), invocation]})["rows"]
+    if not any(r[3] is not None and int(r[4]) > 0 for r in profiles):
+        raise ValueError(f"no engine memory profiles for invocation {invocation}")
+    tables = {n["alias"] for n in manifest["nodes"].values() if n["resource_type"] in {"seed", "snapshot"}
+              or (n["resource_type"] == "model" and n["config"]["materialized"] in {"table", "incremental"})}
+    # Resolve files only for the generated schema. Return aggregate sizes, with each
+    # physical object counted once even if several deletion vectors share a file.
+    def literal(value):
+        return "'" + value.replace("'", "''") + "'"
+    listings = [
+        f"select * from ducklake_list_files(current_database(), {literal(table)}, schema => {literal(env['DUCKFLEET_SCHEMA'])})"
+        for table in sorted(tables)]
+    counts = """with files as (""" + " union all ".join(listings) + """),
+        objects as (select data_file as path, data_file_size_bytes as bytes from files
+                    union select delete_file, delete_file_size_bytes from files where delete_file is not null)
+        select count(*) as objects, coalesce(sum(bytes),0)::bigint as live_file_bytes from objects"""
+    output = subprocess.run(["dbt", "--profiles-dir", ".", "show", "--inline", counts, "--output", "json",
+                             "--target-path", str(target)], env=env, text=True, capture_output=True, check=True)
+    values = [json.loads(line)[0] for line in output.stdout.splitlines() if line.startswith("[{")]
+    if len(values) != 1 or int(values[0]["live_file_bytes"]) <= 0:
+        raise ValueError(f"expected physical DuckLake files for {env['DUCKFLEET_SCHEMA']}, got {values}")
+    return {**values[0], "placements": [
+        {"cpu": r[0], "memory_bytes": r[1], "disk_bytes": r[2], "peak_buffer_memory_bytes": r[3],
+         "profile_samples": int(r[4])} for r in profiles]}
+
+
+def check_rows(env, target, fact_count, phase, errors, scale):
+    counts = {"customers": 200, "stg_customers": 200, "stg_customer_regions": 200,
+              "customer_regions": 200, "customer_region_history": 200, "raw_events": 30_000_000 * scale,
               "daily_revenue": 1320, "customer_ltv": 200, "top_customers": 10, "fact_events": fact_count}
+    counts.update(shop_customers=2_000 * scale, shop_products=500 * scale, shop_orders=100_000 * scale,
+                  shop_order_lines=400_000 * scale, order_line_facts=400_000 * scale,
+                  customer_order_metrics=2_000 * scale, shop_customer_activity=2_000 * scale)
     fields = ["(select count(*) from {{ ref('" + name + "') }}) as " + name for name in counts]
     fields.extend(["(select min(event_id) from {{ ref('fact_events') }}) as first_id",
                    "(select max(event_id) from {{ ref('fact_events') }}) as last_id"])
-    counts.update(first_id=0, last_id=fact_count - 1)
+    fields.append("(select count(*) from {{ ref('shop_customer_activity') }} where orders <> 50 "
+                  "or latest_order_sequence <> orders or distinct_products < 1) as invalid_customers")
+    counts.update(first_id=0, last_id=fact_count - 1, invalid_customers=0)
     command = ["dbt", "--profiles-dir", ".", "show", "--inline", "select " + ", ".join(fields),
-               "--output", "json", "--target-path", str(target)]
+               "--output", "json", "--vars", json.dumps({"demo_scale": scale}), "--target-path", str(target)]
     output = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     rows = [json.loads(line) for line in output.stdout.splitlines() if line.startswith('[{')]
     if output.returncode or len(rows) != 1 or len(rows[0]) != 1:
@@ -94,7 +136,10 @@ def check_rows(env, target, fact_count, phase, errors):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--threads", type=int, help="override the project thread count")
-    parser.add_argument("--raw-events-cpu", type=int, default=3, help="CPUs for the generated raw_events model")
+    parser.add_argument("--scale", type=int, choices=[1, 10, 100], default=1, help="30M, 300M, or 3B events")
+    parser.add_argument("--raw-events-cpu", type=int, help="CPUs for the generated raw_events model")
+    parser.add_argument("--measure-storage", action="store_true",
+                        help="record live DuckLake file sizes and observed peak engine memory")
     args = parser.parse_args()
     if not all(os.environ.get(key) for key in ("DUCKFLEET_URL", "DUCKFLEET_TOKEN")):
         parser.error("set DUCKFLEET_URL and DUCKFLEET_TOKEN to the gateway URL and your analyst token")
@@ -111,23 +156,39 @@ def main():
     started = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)
     dbt = ["dbt", "--profiles-dir", "."]
     subprocess.run([*dbt, "deps"], env=env, check=True)
+    snapshots = []
     try:
         for phase, count, selection in [("fresh", 1_000_000, ["--full-refresh"]),
                                         ("incremental", 1_010_000, ["--select", "fact_events"])]:
             dest = target / phase
-            variables = json.dumps({"event_cutoff": count, "raw_events_cpu": args.raw_events_cpu})
-            command = [*dbt, "build", *selection, "--vars", variables, "--target-path", str(dest)]
+            count *= args.scale
+            variables = {"demo_scale": args.scale, "event_cutoff": count}
+            if args.raw_events_cpu is not None:
+                variables["raw_events_cpu"] = args.raw_events_cpu
+            command = [*dbt, "build", *selection, "--vars", json.dumps(variables), "--target-path", str(dest)]
             if args.threads:
                 command.extend(["--threads", str(args.threads)])
+            build_started = time.monotonic()
             result = subprocess.run(command, env=env)
+            build_seconds = round(time.monotonic() - build_started, 3)
             if not (dest / "run_results.json").exists():
                 errors.append(f"{phase} dbt build exited {result.returncode} without a run_results.json artifact")
                 break
             builds[phase] = inspect_build(dest, phase, token, errors)
+            builds[phase]["wall_seconds"] = build_seconds
             if result.returncode:
                 errors.append(f"{phase} dbt build exited {result.returncode}")
                 break
-            builds[phase]["row_counts"] = check_rows(env, dest / "counts", count, phase, errors)
+            builds[phase]["row_counts"] = check_rows(env, dest / "counts", count, phase, errors, args.scale)
+            if args.measure_storage:
+                manifest = json.loads((dest / "manifest.json").read_text())
+                builds[phase]["measurements"] = measure(token, env, dest / "metrics", started,
+                                                       builds[phase]["invocation"], manifest)
+        if not errors:
+            try:
+                snapshots = verify_snapshot(env, target / "snapshots")
+            except (subprocess.CalledProcessError, ValueError) as error:
+                errors.append(f"customer snapshot verification failed: {error}")
     finally:
         try:
             check_pods(token, started, builds, errors)
@@ -137,9 +198,9 @@ def main():
             if clean.returncode:
                 errors.append(f"could not remove verification schema {schema}")
     seconds = round(time.monotonic() - start, 2)
-    if seconds >= 600:
+    if args.scale == 1 and seconds >= 600:
         errors.append(f"elapsed {seconds:.2f}s exceeds the 600s default-scale budget")
-    report = {"schema": schema, "elapsed_seconds": seconds, "builds": builds, "differences": errors}
+    report = {"scale": args.scale, "schema": schema, "elapsed_seconds": seconds, "builds": builds, "customer_region_revisions": snapshots, "differences": errors}
     path = target / "verification.json"
     path.write_text(json.dumps(report, indent=2) + "\n")
     for error in errors:
