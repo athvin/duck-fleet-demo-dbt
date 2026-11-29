@@ -1,0 +1,42 @@
+version: 2
+
+unit_tests:
+  - name: customer_ltv_joins_customers_and_aggregates_orders
+    model: customer_ltv
+    given:
+      - input: ref('raw_events')
+        format: sql
+        rows: |
+          select * from (values
+            (1, timestamp '2026-01-01 09:00:00', 10.25),
+            (1, timestamp '2026-01-02 12:00:00', 4.75),
+            (2, timestamp '2026-01-01 11:00:00', 3.50),
+            (3, timestamp '2026-01-02 10:00:00', 100.00)
+          ) events(customer_id, event_at, amount)
+      - input: ref('stg_customers')
+        format: sql
+        rows: |
+          select * from (values (1, 'Ada', 'west'), (2, 'Eli', 'east'))
+          customers(customer_id, name, region)
+    expect:
+      rows:
+        - {customer_id: 1, name: Ada, region: west, orders: 2, lifetime_value: 15.00, first_order_at: '2026-01-01 09:00:00', last_order_at: '2026-01-02 12:00:00'}
+        - {customer_id: 2, name: Eli, region: east, orders: 1, lifetime_value: 3.50, first_order_at: '2026-01-01 11:00:00', last_order_at: '2026-01-01 11:00:00'}
+
+  - name: daily_revenue_groups_by_day_and_channel
+    model: daily_revenue
+    given:
+      - input: ref('raw_events')
+        format: sql
+        rows: |
+          select * from (values
+            (timestamp '2026-01-01 09:00:00', 'web', 1.25),
+            (timestamp '2026-01-01 15:00:00', 'web', 2.50),
+            (timestamp '2026-01-01 16:00:00', 'mobile', 4.00),
+            (timestamp '2026-01-02 09:00:00', 'web', 8.75)
+          ) events(event_at, channel, amount)
+    expect:
+      rows:
+        - {day: '2026-01-01', channel: web, orders: 2, revenue: 3.75}
+        - {day: '2026-01-01', channel: mobile, orders: 1, revenue: 4.00}
+        - {day: '2026-01-02', channel: web, orders: 1, revenue: 8.75}

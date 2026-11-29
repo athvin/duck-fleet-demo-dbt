@@ -8,21 +8,51 @@ on Kubernetes, showing both kinds of compute behind one endpoint:
 | `customers` (seed), `stg_customers` | quick, light | the shared **persistent** worker |
 | `raw_events` (~30M synthetic events) | heavy transformation | its own **isolated pod**, 3 CPU / 8Gi |
 | `daily_revenue`, `customer_ltv` | transformation | isolated pods, 2 CPU / 4Gi (the `marts` default) |
+| `top_customers` | small serving table with an enforced contract | persistent |
 | `fact_events` | incremental fact keyed by event ID | isolated pod, 2 CPU / 4Gi |
-| `top_customers` | quick read of a built mart | persistent |
 
 Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
 `meta.platform` asks DuckFleet for a pod of exactly that size, which it starts,
 runs the model on, and removes. A model that names none stays on the
 persistent tier. See `dbt_project.yml` and `models/marts/raw_events.sql`.
 
-Tests can be sized too. The full build contains **23 nodes** (one seed, eight
-models, a snapshot and thirteen tests). `raw_revenue_reconciles` rescans the 30 million
+Tests can be sized too. The full build contains **25 nodes** (one seed, eight
+models, one snapshot, thirteen data tests and two unit tests). `raw_revenue_reconciles` rescans the 30 million
 source events and compares their total revenue with the daily mart.
 `raw_event_ids_are_unique` checks the event key across the whole table.
 Each requests its own 2 CPU, 4 GiB memory and 2 GiB disk pod under the demo
 analyst policy. The eleven other tests run on the persistent worker. Run
 `./placement` after the build to see the tier and size of each test.
+
+## Test mart logic with inline rows
+
+With dbt-duckfleet v0.1.12 or later, a full build also checks two unit tests on
+the persistent worker. The customer lifetime value fixture includes an unmatched
+customer and checks each matched customer's order count, spend, and first and
+last order timestamps. The daily revenue fixture checks that orders on the same
+day and channel are summed and that different days and channels stay separate.
+
+After the first build, run just these fixtures with `dbt build --select test_type:unit`.
+To see dbt's row diff, change the expected web revenue on 1 January in
+`models/unit_tests.yml` from `3.75` to `9.99` and rerun the command. The build
+fails and displays `9.99 -> 3.75` in the revenue column. Restore `3.75` to pass
+both tests.
+
+## Data freshness and the serving contract
+
+The `generated.raw_events` source points to the generated table in your target
+schema. Its `loaded_at` column records the time of the build as a timestamp
+with a time zone. Freshness warns after 24 hours and fails after 48 hours.
+
+The `top_customers` table enforces the types declared in `models/schema.yml`
+and requires a non-null customer ID. To see the contract check, change the
+declared type of `lifetime_value` from `decimal(38,2)` to `date` and run
+`dbt build --select top_customers`. dbt names the column and reports the type
+mismatch. Restore the declared decimal type to build the serving table.
+
+After running the documentation command below, open `target/docs/index.html`
+through a local static web server. Its catalog includes the generated source
+and the serving model.
 
 ## Install
 
@@ -83,6 +113,8 @@ source .duckfleet/env       # once per shell: DUCKFLEET_URL and DUCKFLEET_TOKEN
 dbt deps                    # dbt_utils, dbt_expectations: ordinary dbt packages
 dbt build                   # plain dbt
 ./placement                 # where each model ran, from DuckFleet's query_history
+dbt source freshness --select source:generated.raw_events
+dbt docs generate --write-catalog --target-path target/docs
 ```
 
 If the gateway is exposed directly (see Operators, step 4), skip `./connect` and
