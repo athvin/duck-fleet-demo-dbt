@@ -11,6 +11,7 @@ import urllib.request
 import uuid
 
 import verify_contract
+import verify_incremental
 
 
 def api(token, path, body=None, method=None):
@@ -47,7 +48,7 @@ def verify(token, started):
     rows = history(token, invocation)
     table_models = {node for node in ids if node.startswith("model.")
                     and manifest["nodes"][node]["config"]["materialized"] == "table"
-                    and not manifest["nodes"][node]["config"].get("contract", {}).get("enforced")}
+                    and not (manifest["nodes"][node]["config"].get("contract") or {}).get("enforced")}
     builds = history(token, invocation, statement_type="create_table_as", hide_housekeeping="true")
     table_builds = Counter(row["model_id"] for row in builds if row["model_id"] in table_models)
     assert table_models and table_builds == {node: 1 for node in table_models}, (table_models, table_builds)
@@ -116,6 +117,7 @@ def main():
                         "--vars", '{"raw_events_cpu": 2}'], env=env, check=True)
         verify(token, started)
         verify_contract.verify(env)
+        verify_incremental.verify(token, env, api)
 
 
 if __name__ == "__main__":

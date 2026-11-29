@@ -25,13 +25,14 @@ until=$(date -u -d "+5 minutes" +%Y-%m-%dT%H:%M:%SZ 2> /dev/null || date -u -v+5
 if [[ -n "$invocation" ]]; then echo "dbt invocation $invocation"; else echo "dbt statements since $since"; fi
 duckfleet system sql "SELECT model_id, selected_mode, selected_cpu, selected_memory_bytes,
     COUNT(*) AS statements, SUM(engine_elapsed_ms) AS engine_ms,
-    MIN(status) AS status_lo, MAX(status) AS status_hi, MIN(accepted_at) AS started_at
+    MIN(status) AS status_lo, MAX(status) AS status_hi, MIN(accepted_at) AS started_at,
+    SUM(bytes_read) AS bytes_read, SUM(bytes_written) AS bytes_written
   FROM query_history
   WHERE accepted_at >= \$1 AND accepted_at < \$2 AND model_id IS NOT NULL
     AND (\$3 = '' OR invocation_id = \$3)
   GROUP BY model_id, selected_mode, selected_cpu, selected_memory_bytes
   ORDER BY started_at" --param "$since" --param "$until" --param "$invocation" \
-| awk -F'\t' 'BEGIN { OFS = "\t"; print "MODEL", "TIER", "CPU", "MEMORY", "STMTS", "ENGINE_MS", "STATUS" }
+| awk -F'\t' 'BEGIN { OFS = "\t"; print "MODEL", "TIER", "CPU", "MEMORY", "STMTS", "ENGINE_MS", "STATUS", "BYTES_READ", "BYTES_WRITTEN" }
   NR == 1 { next }
   {
     model = $1; sub(/^model\.[^.]+\./, "", model); sub(/^seed\.[^.]+\./, "seed:", model)
@@ -39,5 +40,5 @@ duckfleet system sql "SELECT model_id, selected_mode, selected_cpu, selected_mem
     if (model == "dbt") model = "(dbt metadata)"
     mem = ($4 ~ /^[0-9]+$/) ? sprintf("%gGi", $4 / 1073741824) : $4
     status = ($7 == $8) ? $7 : $7 "+" $8
-    print model, $2, $3, mem, $5, $6, status
+    print model, $2, $3, mem, $5, $6, status, ($10 ~ /^[0-9]+$/ ? $10 : "n/a"), ($11 ~ /^[0-9]+$/ ? $11 : "n/a")
   }' | column -t -s $'\t'

@@ -9,6 +9,11 @@ models:
               config:
                 meta:
                   platform: {cpu: 2, memory: 4Gi, disk: 2Gi, tags: {team: demo}}
+  - name: fact_events
+    description: Order events loaded up to the exclusive event_cutoff.
+    columns:
+      - name: event_id
+        data_tests: [unique]
   - name: stg_customers
     columns:
       - name: customer_id
