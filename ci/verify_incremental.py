@@ -61,8 +61,8 @@ def verify(token, env, api):
     # Other writes in the invocation can build staging tables. Check the actions
     # on the incremental target separately from the staging CTAS.
     merge = [action[1:] for action in report["incremental_merge"]["write_actions"]]
-    delete_insert = [action[1:] for action in report["incremental_delete_insert"]["write_actions"]]
+    delete_insert = report["incremental_delete_insert"]["write_actions"]
     assert [10_000, 1_000, 0] in merge, merge
-    assert [0, 0, 1_000] in delete_insert and [11_000, 0, 0] in delete_insert, delete_insert
+    assert ["delete", 0, 0, 1_000] in delete_insert and ["insert", 11_000, 0, 0] in delete_insert, delete_insert
     Path("target/verified-incremental.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report), flush=True)
