@@ -8,7 +8,7 @@ on Kubernetes, showing both kinds of compute behind one endpoint:
 | `customers` (seed), `stg_customers` | quick, light | the shared **persistent** worker |
 | `raw_events` (~30M synthetic events) | heavy transformation | its own **isolated pod**, 3 CPU / 8Gi |
 | `daily_revenue`, `customer_ltv` | transformation | isolated pods, 2 CPU / 4Gi (the `marts` default) |
-| `top_customers` | quick read of a built mart | persistent |
+| `top_customers` | small serving table with an enforced contract | persistent |
 
 Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
 `meta.platform` asks DuckFleet for a pod of exactly that size, which it starts,
@@ -22,6 +22,22 @@ source events and compares their total revenue with the daily mart.
 Each requests its own 2 CPU, 4 GiB memory and 2 GiB disk pod under the demo
 analyst policy. The ten other tests run on the persistent worker. Run
 `./placement` after the build to see the tier and size of each test.
+
+## Data freshness and the serving contract
+
+The `generated.raw_events` source points to the generated table in your target
+schema. Its `loaded_at` column records the time of the build as a timestamp
+with a time zone. Freshness warns after 24 hours and fails after 48 hours.
+
+The `top_customers` table enforces the types declared in `models/schema.yml`
+and requires a non-null customer ID. To see the contract check, change the
+declared type of `lifetime_value` from `decimal(38,2)` to `date` and run
+`dbt build --select top_customers`. dbt names the column and reports the type
+mismatch. Restore the declared decimal type to build the serving table.
+
+After running the documentation command below, open `target/docs/index.html`
+through a local static web server. Its catalog includes the generated source
+and the serving model.
 
 ## Install
 
@@ -57,6 +73,8 @@ source .duckfleet/env       # once per shell: DUCKFLEET_URL and DUCKFLEET_TOKEN
 dbt deps                    # dbt_utils, dbt_expectations: ordinary dbt packages
 dbt build                   # plain dbt
 ./placement                 # where each model ran, from DuckFleet's query_history
+dbt source freshness --select source:generated.raw_events
+dbt docs generate --write-catalog --target-path target/docs
 ```
 
 If the gateway is exposed directly (see Operators, step 4), skip `./connect` and

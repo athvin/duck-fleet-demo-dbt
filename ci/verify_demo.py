@@ -10,6 +10,8 @@ import urllib.parse
 import urllib.request
 import uuid
 
+import verify_contract
+
 
 def api(token, path, body=None, method=None):
     request = urllib.request.Request(
@@ -44,11 +46,15 @@ def verify(token, started):
     assert marts
     rows = history(token, invocation)
     table_models = {node for node in ids if node.startswith("model.")
-                    and manifest["nodes"][node]["config"]["materialized"] == "table"}
+                    and manifest["nodes"][node]["config"]["materialized"] == "table"
+                    and not manifest["nodes"][node]["config"].get("contract", {}).get("enforced")}
     builds = history(token, invocation, statement_type="create_table_as", hide_housekeeping="true")
     table_builds = Counter(row["model_id"] for row in builds if row["model_id"] in table_models)
     assert table_models and table_builds == {node: 1 for node in table_models}, (table_models, table_builds)
     assert all(row["statement_type"] == "create_table_as" and row["is_housekeeping"] is False for row in builds)
+    # dbt creates a constrained table and then loads it with an INSERT.
+    serving_types = {row["statement_type"] for row in rows if row["model_id"] == "model.duckfleet_demo.top_customers"}
+    assert {"other_ddl", "insert"} <= serving_types, serving_types
     assert ids <= {row["model_id"] for row in rows}
     assert all(row.get("tags", {}).get("team") == "demo" for row in rows)
     assert all(row["tags"].get("tier") == "transform" for row in rows if row["model_id"] in marts)
@@ -109,6 +115,7 @@ def main():
         subprocess.run(["dbt", "--profiles-dir", ".", "build", "--threads", "1",
                         "--vars", '{"raw_events_cpu": 2}'], env=env, check=True)
         verify(token, started)
+        verify_contract.verify(env)
 
 
 if __name__ == "__main__":
