@@ -11,6 +11,7 @@ import uuid
 from gateway import api, history
 import verify_contract
 import verify_incremental
+import verify_spill
 import verify_unit_tests
 
 
@@ -81,7 +82,7 @@ def verify(token, started, env):
     totals = api(token, "/v1/system/query", {"sql": query, "parameters": bounds})["rows"]
     assert len(totals) == 1 and totals[0][0] == "demo" and int(totals[0][1]) > 0, totals
     unit_report = verify_unit_tests.verify(env, units)
-    report = {"unit_tests": unit_report, "invocation": invocation, "dbt_nodes": len(ids), "statements": len(rows),
+    report = {"window_memory": verify_spill.verify(token, env, results, builds), "unit_tests": unit_report, "invocation": invocation, "dbt_nodes": len(ids), "statements": len(rows),
               "mart_nodes": sorted(marts), "isolated_tests": sorted(heavy_ids), "engine_ms_by_team": totals,
               "create_table_as_by_table_model": dict(table_builds), "rows_inserted_by_table_model": inserted}
     Path("target/verified-history.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -113,6 +114,8 @@ def main():
         verify(token, started, env)
         verify_contract.verify(env)
         verify_incremental.verify(token, env, api)
+        for case in ("capacity", "warn", "error", "policy"):
+            subprocess.run(["./failure-tour", case], env=env, check=True)
 
 
 if __name__ == "__main__":
