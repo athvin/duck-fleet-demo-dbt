@@ -28,7 +28,7 @@ analyst policy. The eleven other tests run on the persistent worker. Run
 
 ```sh
 brew install athvin/duckfleet/dbt-duckfleet   # dbt with the DuckFleet adapter
-brew install athvin/duckfleet/duckfleet       # the DuckFleet CLI (used by ./placement)
+brew install athvin/duckfleet/duckfleet       # the DuckFleet CLI
 ```
 
 `dbt-duckfleet` is the [athvin/dbt](https://github.com/athvin/dbt) fork of
@@ -82,7 +82,7 @@ source .duckfleet/env       # once per shell: DUCKFLEET_URL and DUCKFLEET_TOKEN
 
 dbt deps                    # dbt_utils, dbt_expectations: ordinary dbt packages
 dbt build                   # plain dbt
-./placement                 # where each model ran, from DuckFleet's query_history
+./placement                 # measured placement of the last dbt invocation
 ```
 
 If the gateway is exposed directly (see Operators, step 4), skip `./connect` and
@@ -96,21 +96,23 @@ export DUCKFLEET_TOKEN=...      # your token, issued once (see Operators, step 5
 From there it's just dbt: `dbt run -s daily_revenue`, `dbt test`, `dbt debug`.
 Put the two variables in a `.envrc` with [direnv](https://direnv.net) to skip the exports.
 
-`./placement` reads DuckFleet's own `duckfleet_system.query_history`. Each row shows where a node ran. Here is an excerpt from a build:
+Run `./placement` to see every node from your last dbt invocation. The report reads
+`duckfleet_system.model_runs` using the analyst token. On older gateways it groups
+the available statement history. It requires Python 3 and the two connection
+environment variables. `./placement 2h` reports executions in a time window.
 
-```text
-MODEL           TIER        CPU  MEMORY  STMTS  ENGINE_MS  STATUS
-seed:customers  persistent  1    1Gi     4      180        succeeded
-stg_customers   persistent  1    1Gi     6      41         succeeded
-raw_events      isolated    3    8Gi     8      5955       succeeded
-customer_ltv    isolated    2    4Gi     8      2586       succeeded
-daily_revenue   isolated    2    4Gi     8      ...        succeeded
-...
-```
+The report shows CPU, container RAM and disk, statement count, wall seconds,
+isolated pod wait, engine time, peak buffer memory versus the DuckDB limit,
+spill bytes, inserted/updated/deleted rows, read/write bytes and status. Wall
+time comes from the dbt artifact for the last run. A time window shows elapsed
+time between the first and last retained statements. Node times can overlap.
+`WAIT>ENGINE` means pod provisioning took longer than SQL execution.
+`SPILL` means the engine recorded spilled bytes. `LOW-MEM` means observed peak
+memory was below 25% of the DuckDB limit. Missing observations display as
+`n/a`. The SQL status is followed by the dbt verdict when the artifact is
+available. Totals show the two observed usage meters and their combined cost.
 
-It reports your last `dbt` invocation: every statement carries dbt's
-`invocation_id` and a per-model `model_run_id`. `./placement 2h` shows everything
-in a window instead. The same IDs work from the CLI:
+The same IDs work from the CLI:
 
 ```sh
 duckfleet history --invocation-id "$(jq -r .metadata.invocation_id target/run_results.json)"

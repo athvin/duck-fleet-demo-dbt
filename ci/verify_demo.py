@@ -99,6 +99,7 @@ def main():
         subprocess.run(["dbt", "--profiles-dir", ".", "build", "--threads", "1",
                         "--vars", '{"raw_events_cpu": 2}'], env=env, check=True)
         verify(token, started)
+        subprocess.run(["python3", "ci/verify_placement.py"], env=env, check=True)
         verify_incremental.verify(token, env, api)
 
 

@@ -1,44 +1,7 @@
 #!/usr/bin/env bash
-# Where each model ran, from DuckFleet's own duckfleet_system.query_history:
-# the persistent tier or an isolated pod, its size, statements and engine time.
-#   ./placement         the last dbt invocation (from target/run_results.json)
-#   ./placement 2h      everything in the last two hours (m, h, or d)
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd)
-command -v duckfleet > /dev/null || { echo "error: install the DuckFleet CLI: brew install athvin/duckfleet/duckfleet" >&2; exit 1; }
 if [[ -z "${DUCKFLEET_TOKEN:-}" && -f "$ROOT/.duckfleet/env" ]]; then source "$ROOT/.duckfleet/env"; fi
-: "${DUCKFLEET_TOKEN:?run ./connect first}"
-
-# The last run, by the invocation_id dbt stamps on every statement.
-invocation=""
-if [[ $# -eq 0 && -f "$ROOT/target/run_results.json" ]]; then
-  invocation=$(sed -n 's/.*"invocation_id": *"\([^"]*\)".*/\1/p' "$ROOT/target/run_results.json" | head -1)
-fi
-window=${1:-2d}
-[[ "$window" =~ ^([0-9]+)([mhd])$ ]] || { echo "usage: ./placement [30m|2h|1d]" >&2; exit 2; }
-n=${BASH_REMATCH[1]}
-case ${BASH_REMATCH[2]} in m) gnu=minutes bsd=M ;; h) gnu=hours bsd=H ;; d) gnu=days bsd=d ;; esac
-# GNU date (Linux) or BSD date (macOS).
-since=$(date -u -d "-$n $gnu" +%Y-%m-%dT%H:%M:%SZ 2> /dev/null || date -u -v-"$n$bsd" +%Y-%m-%dT%H:%M:%SZ)
-until=$(date -u -d "+5 minutes" +%Y-%m-%dT%H:%M:%SZ 2> /dev/null || date -u -v+5M +%Y-%m-%dT%H:%M:%SZ)
-
-if [[ -n "$invocation" ]]; then echo "dbt invocation $invocation"; else echo "dbt statements since $since"; fi
-duckfleet system sql "SELECT model_id, selected_mode, selected_cpu, selected_memory_bytes,
-    COUNT(*) AS statements, SUM(engine_elapsed_ms) AS engine_ms,
-    MIN(status) AS status_lo, MAX(status) AS status_hi, MIN(accepted_at) AS started_at,
-    SUM(bytes_read) AS bytes_read, SUM(bytes_written) AS bytes_written
-  FROM query_history
-  WHERE accepted_at >= \$1 AND accepted_at < \$2 AND model_id IS NOT NULL
-    AND (\$3 = '' OR invocation_id = \$3)
-  GROUP BY model_id, selected_mode, selected_cpu, selected_memory_bytes
-  ORDER BY started_at" --param "$since" --param "$until" --param "$invocation" \
-| awk -F'\t' 'BEGIN { OFS = "\t"; print "MODEL", "TIER", "CPU", "MEMORY", "STMTS", "ENGINE_MS", "STATUS", "BYTES_READ", "BYTES_WRITTEN" }
-  NR == 1 { next }
-  {
-    model = $1; sub(/^model\.[^.]+\./, "", model); sub(/^seed\.[^.]+\./, "seed:", model)
-    if (sub(/^test\.[^.]+\./, "test:", model)) sub(/\.[0-9a-f]+$/, "", model)
-    if (model == "dbt") model = "(dbt metadata)"
-    mem = ($4 ~ /^[0-9]+$/) ? sprintf("%gGi", $4 / 1073741824) : $4
-    status = ($7 == $8) ? $7 : $7 "+" $8
-    print model, $2, $3, mem, $5, $6, status, ($10 ~ /^[0-9]+$/ ? $10 : "n/a"), ($11 ~ /^[0-9]+$/ ? $11 : "n/a")
-  }' | column -t -s $'\t'
+: "${DUCKFLEET_URL:?set the gateway endpoint or run ./connect}"
+: "${DUCKFLEET_TOKEN:?set an analyst token or run ./connect}"
+exec python3 "$ROOT/ci/placement_report.py" "$@"
