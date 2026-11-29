@@ -84,6 +84,19 @@ duckfleet history --invocation-id "$(jq -r .metadata.invocation_id target/run_re
 duckfleet profile <query-id>      # the engine profile of any one statement
 ```
 
+The profile labels every session with `team: demo`, including dbt's catalog
+queries. Mart models add `tier: transform`. To total engine milliseconds by
+team for a completed run, execute this query against DuckFleet system SQL with
+the UTC start, UTC end and dbt invocation ID as parameters.
+
+```sql
+SELECT tags ->> 'team' AS team, SUM(engine_elapsed_ms) AS engine_ms
+FROM duckfleet_system.query_history
+WHERE accepted_at >= $1 AND accepted_at < $2 AND invocation_id = $3
+GROUP BY tags ->> 'team'
+ORDER BY engine_ms DESC;
+```
+
 An isolated model's first run on a cold cluster waits a minute or two while the
 cluster provisions a node for it. That's the cost DuckFleet accepts in exchange
 for not running a warehouse around the clock.

@@ -31,8 +31,13 @@ models:
             team: demo
             tier: transform
 
+data_tests:
+  duckfleet_demo:
+    +meta: {platform: {tags: {team: demo}}}
+
 seeds:
   duckfleet_demo:
+    +meta: {platform: {tags: {team: demo}}}
     customers:
       +column_types:
         customer_id: bigint

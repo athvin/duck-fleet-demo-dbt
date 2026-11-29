@@ -1,6 +1,6 @@
 -- Isolated pod, sized up: synthesizes ~30M order events. This is the heavy
 -- transformation the persistent tier should never have to absorb.
-{{ config(meta={'platform': {'cpu': 3, 'memory': '8Gi', 'tags': {'team': 'demo', 'tier': 'transform'}}}) }}
+{{ config(meta={'platform': {'cpu': var('raw_events_cpu', 3), 'memory': '8Gi', 'tags': {'team': 'demo', 'tier': 'transform'}}}) }}
 select
     i as event_id,
     (hash(i) % 200 + 200) % 200 + 1 as customer_id,
