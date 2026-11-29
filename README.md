@@ -131,9 +131,9 @@ provisioned this way:
    credential=$(curl -fsS -H "Authorization: Bearer $OPERATOR_TOKEN" \
      -H 'Content-Type: application/json' "$DUCKFLEET_URL/v1/credentials" \
      -d '{"principal":"alex","expires_seconds":86400}')
-   credential_id=$(jq -er '.credential_id' <<<"$credential")
+   credential_id=$(printf '%s\n' "$credential" | jq -er '.credential_id')
    DUCKFLEET_TOKEN="$OPERATOR_TOKEN" duckfleet policy alex --file policy.json
-   jq -er '.token' <<<"$credential"
+   printf '%s\n' "$credential" | jq -er '.token'
    unset credential
    ```
    Give the printed user token to Alex through your private credential channel.
