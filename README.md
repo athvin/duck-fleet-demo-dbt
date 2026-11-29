@@ -137,6 +137,15 @@ dbt build --select fact_events --vars '{event_cutoff: 1010000, event_incremental
 
 In each placement report, the `fact_events` row gives engine time and the sum of captured read and write bytes for that invocation. `n/a` means no statement recorded that metric.
 
+A [hosted Kind run](https://github.com/athvin/duck-fleet-demo-dbt/actions/runs/46262211563) recorded the following totals for `fact_events`. The merge rerun read about 12% and wrote about 1.2% of the first build's bytes. Your totals can vary with the storage layout.
+
+| Strategy and run | Rows in fact_events | Bytes read | Bytes written |
+| --- | ---: | ---: | ---: |
+| Initial build | 1,000,000 | 17,297,189 | 15,534,090 |
+| Incremental merge | 1,010,000 | 2,111,279 | 188,693 |
+| Full refresh | 1,000,000 | 17,297,189 | 15,534,090 |
+| Incremental delete+insert | 1,010,000 | 2,111,279 | 177,817 |
+
 ## Operators: provisioning the namespace
 
 This is done once, from a checkout of `athvin/duck-fleet`, by someone with
