@@ -8,6 +8,7 @@ on Kubernetes, showing both kinds of compute behind one endpoint:
 | `customers` (seed), `stg_customers` | quick, light | the shared **persistent** worker |
 | `raw_events` (~30M synthetic events) | heavy transformation | its own **isolated pod**, 3 CPU / 8Gi |
 | `daily_revenue`, `customer_ltv` | transformation | isolated pods, 2 CPU / 4Gi (the `marts` default) |
+| `fact_events` | incremental fact keyed by event ID | isolated pod, 2 CPU / 4Gi |
 | `top_customers` | quick read of a built mart | persistent |
 
 Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
@@ -15,12 +16,12 @@ Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
 runs the model on, and removes. A model that names none stays on the
 persistent tier. See `dbt_project.yml` and `models/marts/raw_events.sql`.
 
-Tests can be sized too. The full build contains **20 nodes** (one seed, five
-models, twelve data tests and two unit tests). `raw_revenue_reconciles` rescans the 30 million
+Tests can be sized too. The full build contains **22 nodes** (one seed, six
+models, thirteen data tests and two unit tests). `raw_revenue_reconciles` rescans the 30 million
 source events and compares their total revenue with the daily mart.
 `raw_event_ids_are_unique` checks the event key across the whole table.
 Each requests its own 2 CPU, 4 GiB memory and 2 GiB disk pod under the demo
-analyst policy. The ten other tests run on the persistent worker. Run
+analyst policy. The eleven other tests run on the persistent worker. Run
 `./placement` after the build to see the tier and size of each test.
 
 ## Test mart logic with inline rows
@@ -84,8 +85,7 @@ export DUCKFLEET_TOKEN=...      # your token, issued once (see Operators, step 5
 From there it's just dbt: `dbt run -s daily_revenue`, `dbt test`, `dbt debug`.
 Put the two variables in a `.envrc` with [direnv](https://direnv.net) to skip the exports.
 
-`./placement` reads DuckFleet's own `duckfleet_system.query_history`. You get it
-for free just by running through DuckFleet:
+`./placement` reads DuckFleet's own `duckfleet_system.query_history`. Each row shows where a node ran. Here is an excerpt from a build:
 
 ```text
 MODEL           TIER        CPU  MEMORY  STMTS  ENGINE_MS  STATUS
@@ -130,6 +130,35 @@ port-forward. If it drops (after a laptop sleep or a gateway restart), run
 ```sh
 kubectl --context <ctx> -n duckfleet-demo get pods -w
 ```
+
+## Run it twice
+
+The first build of `fact_events` reads the first 1,000,000 events. Advance the exclusive event ID cutoff to 1,010,000 to add 10,000 rows. The incremental query also revisits the last 1,000 keys. The model uses `event_id` as its unique key, and its uniqueness test runs with each build.
+
+```sh
+dbt build
+./placement
+dbt build --select fact_events --vars '{event_cutoff: 1010000}'
+./placement
+```
+
+The default strategy is `merge`. To exercise `delete+insert`, rebuild the fact at the initial cutoff, then advance it. A full refresh replaces this model's rows with the slice selected by the cutoff.
+
+```sh
+dbt build --select fact_events --full-refresh --vars '{event_incremental_strategy: "delete+insert"}'
+dbt build --select fact_events --vars '{event_cutoff: 1010000, event_incremental_strategy: "delete+insert"}'
+```
+
+In each placement report, the `fact_events` row gives engine time and the sum of captured read and write bytes for that invocation. `n/a` means no statement recorded that metric.
+
+A [hosted Kind run](https://github.com/athvin/duck-fleet-demo-dbt/actions/runs/46262211563) recorded the following totals for `fact_events`. The merge rerun read about 12% and wrote about 1.2% of the first build's bytes. Your totals can vary with the storage layout.
+
+| Strategy and run | Rows in fact_events | Bytes read | Bytes written |
+| --- | ---: | ---: | ---: |
+| Initial build | 1,000,000 | 17,297,189 | 15,534,090 |
+| Incremental merge | 1,010,000 | 2,111,279 | 188,693 |
+| Full refresh | 1,000,000 | 17,297,189 | 15,534,090 |
+| Incremental delete+insert | 1,010,000 | 2,111,279 | 177,817 |
 
 ## Operators: provisioning the namespace
 
