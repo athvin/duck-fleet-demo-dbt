@@ -25,7 +25,7 @@ def instant(value):
 def compare(token, project, config, grouped):
     shape = {"cpu": 2, "memory": "1Gi", "disk": "2Gi"}
     settings = copy.deepcopy(config)
-    settings.setdefault("vars", {})["duckfleet_compute_groups"] = {"customer_checks": shape}
+    settings.setdefault("vars", {}).setdefault("duckfleet_compute_groups", {})["customer_checks"] = shape
     platform = settings["data_tests"]["duckfleet_demo"]["+meta"]["platform"]
     platform.update({"group": "customer_checks"} if grouped else shape)
     (project / "dbt_project.yml").write_text(yaml.safe_dump(settings, sort_keys=False))
@@ -89,7 +89,7 @@ def compare(token, project, config, grouped):
 def main():
     with tempfile.TemporaryDirectory() as directory, analyst() as token:
         project = Path(directory)
-        for name in ["models", "snapshots", "seeds", "dbt_packages", "profiles.yml", "packages.yml", "package-lock.yml"]:
+        for name in ["models", "snapshots", "macros", "seeds", "dbt_packages", "profiles.yml", "packages.yml", "package-lock.yml"]:
             src = Path(name)
             if src.is_dir():
                 shutil.copytree(src, project / name)

@@ -4,7 +4,7 @@
     incremental_strategy=var('event_incremental_strategy', 'merge')
 ) }}
 
-{% set cutoff = var('event_cutoff', 1000000) | int %}
+{% set cutoff = var('event_cutoff', 1000000 * demo_scale()) | int %}
 {% if cutoff < 1 %}
     {{ exceptions.raise_compiler_error("event_cutoff must be a positive event ID boundary") }}
 {% endif %}
