@@ -9,6 +9,8 @@ import urllib.parse
 import urllib.request
 import uuid
 
+import verify_incremental
+
 
 def api(token, path, body=None, method=None):
     request = urllib.request.Request(
@@ -96,6 +98,7 @@ def main():
         subprocess.run(["dbt", "--profiles-dir", ".", "build", "--threads", "1",
                         "--vars", '{"raw_events_cpu": 2}'], env=env, check=True)
         verify(token, started)
+        verify_incremental.verify(token, env, api)
 
 
 if __name__ == "__main__":

@@ -55,6 +55,7 @@ jobs:
           name: demo-history
           path: |
             target/verified-history.json
+            target/verified-incremental.json
             target/verified-groups.json
             target/run_results.json
           if-no-files-found: ignore
