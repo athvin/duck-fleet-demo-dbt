@@ -57,28 +57,32 @@ def compare(token, project, config, grouped):
 
     deadline = time.monotonic() + 120
     while True:
-        history = query("""SELECT pod_name, group_name, group_members, started_at, ready_at, ended_at
+        allocations = query("""SELECT pod_name, group_name, group_members, started_at, ready_at, ended_at, state, failure_kind
             FROM duckfleet_system.compute_history
             WHERE requested_at >= $1 AND requested_at < $2 AND invocation_id = $3""")
         usage = query("""SELECT worker_id, quantity, amount_micro_usd FROM duckfleet_system.usage
             WHERE observed_at >= $1 AND observed_at < $2 AND invocation_id = $3
             AND meter_name = 'isolated_reserved'""")
-        if pods == {r[0] for r in history} == {r[0] for r in usage} and all(r[5] for r in history):
+        history = [r for r in allocations if r[3] is not None]
+        unstarted = [r for r in allocations if r[3] is None]
+        if (pods == {r[0] for r in history} == {r[0] for r in usage}
+                and all(r[5] for r in history)
+                and all(r[4] is None and r[5] and r[6] == "failed" and r[7] for r in unstarted)):
             break
         if time.monotonic() >= deadline:
-            raise RuntimeError(f"unsettled compute history or usage for {invocation}: {history}, {usage}")
+            raise RuntimeError(f"unsettled compute history or usage for {invocation}: {allocations}, {usage}")
         time.sleep(1)
     assert len(history) == len(usage) == len(pods)
     charges = {r[0]: int(r[1]) for r in usage}
-    for pod, group, recorded_members, start, ready, ended in history:
-        assert start and ready and ended
+    for pod, group, recorded_members, start, ready, ended, state, failure in history:
+        assert start and ready and ended and state == "terminated" and failure is None
         assert abs((instant(ended) - instant(start)).total_seconds() * 1000 - charges[pod]) <= 1000
         if grouped:
             assert group == "customer_checks"
             assert {member["model_id"] for member in json.loads(recorded_members)} == nodes
             assert (instant(ended) - exited).total_seconds() < 30, "normal exit waited for idle expiry"
     return {"invocation": invocation, "wall_seconds": wall, "caller_exited": exited.isoformat(),
-            "physical_history": history, "reserved_usage": usage,
+            "physical_history": history, "unstarted_attempts": unstarted, "reserved_usage": usage,
             "statements": [{key: row[key] for key in ("model_id", "session_id", "worker_id")} for row in members]}
 
 
