@@ -8,21 +8,51 @@ on Kubernetes, showing both kinds of compute behind one endpoint:
 | `customers` (seed), `stg_customers` | quick, light | the shared **persistent** worker |
 | `raw_events` (~30M synthetic events) | heavy transformation | its own **isolated pod**, 3 CPU / 8Gi |
 | `daily_revenue`, `customer_ltv` | transformation | isolated pods, 2 CPU / 4Gi (the `marts` default) |
+| `top_customers` | small serving table with an enforced contract | persistent |
 | `fact_events` | incremental fact keyed by event ID | isolated pod, 2 CPU / 4Gi |
-| `top_customers` | quick read of a built mart | persistent |
 
 Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
 `meta.platform` asks DuckFleet for a pod of exactly that size, which it starts,
 runs the model on, and removes. A model that names none stays on the
 persistent tier. See `dbt_project.yml` and `models/marts/raw_events.sql`.
 
-Tests can be sized too. The full build contains **20 nodes** (one seed, six
-models and thirteen tests). `raw_revenue_reconciles` rescans the 30 million
+Tests can be sized too. The full build contains **22 nodes** (one seed, six
+models, thirteen data tests and two unit tests). `raw_revenue_reconciles` rescans the 30 million
 source events and compares their total revenue with the daily mart.
 `raw_event_ids_are_unique` checks the event key across the whole table.
 Each requests its own 2 CPU, 4 GiB memory and 2 GiB disk pod under the demo
 analyst policy. The eleven other tests run on the persistent worker. Run
 `./placement` after the build to see the tier and size of each test.
+
+## Test mart logic with inline rows
+
+With dbt-duckfleet v0.1.12 or later, a full build also checks two unit tests on
+the persistent worker. The customer lifetime value fixture includes an unmatched
+customer and checks each matched customer's order count, spend, and first and
+last order timestamps. The daily revenue fixture checks that orders on the same
+day and channel are summed and that different days and channels stay separate.
+
+After the first build, run just these fixtures with `dbt build --select test_type:unit`.
+To see dbt's row diff, change the expected web revenue on 1 January in
+`models/unit_tests.yml` from `3.75` to `9.99` and rerun the command. The build
+fails and displays `9.99 -> 3.75` in the revenue column. Restore `3.75` to pass
+both tests.
+
+## Data freshness and the serving contract
+
+The `generated.raw_events` source points to the generated table in your target
+schema. Its `loaded_at` column records the time of the build as a timestamp
+with a time zone. Freshness warns after 24 hours and fails after 48 hours.
+
+The `top_customers` table enforces the types declared in `models/schema.yml`
+and requires a non-null customer ID. To see the contract check, change the
+declared type of `lifetime_value` from `decimal(38,2)` to `date` and run
+`dbt build --select top_customers`. dbt names the column and reports the type
+mismatch. Restore the declared decimal type to build the serving table.
+
+After running the documentation command below, open `target/docs/index.html`
+through a local static web server. Its catalog includes the generated source
+and the serving model.
 
 ## Install
 
@@ -83,6 +113,8 @@ source .duckfleet/env       # once per shell: DUCKFLEET_URL and DUCKFLEET_TOKEN
 dbt deps                    # dbt_utils, dbt_expectations: ordinary dbt packages
 dbt build                   # plain dbt
 ./placement                 # measured placement of the last dbt invocation
+dbt source freshness --select source:generated.raw_events
+dbt docs generate --write-catalog --target-path target/docs
 ```
 
 If the gateway is exposed directly (see Operators, step 4), skip `./connect` and
@@ -111,6 +143,17 @@ time between the first and last retained statements. Node times can overlap.
 memory was below 25% of the DuckDB limit. Missing observations display as
 `n/a`. The SQL status is followed by the dbt verdict when the artifact is
 available. Totals show the two observed usage meters and their combined cost.
+
+The 30-million-row Kubernetes build produced these three rows. The total covers
+all 20 nodes. [Kubernetes run and complete report](https://github.com/athvin/duck-fleet-demo-dbt/actions/runs/46269726278)
+
+```text
+NODE                               TIER      CPU  RAM  DISK  STMTS  WALL_s  WAIT_s  ENGINE_s  PEAK/LIMIT  SPILL  INSERT/UPDATE/DELETE  READ    WRITE   STATUS             FLAGS
+model.duckfleet_demo.raw_events    isolated  2    8Gi  2Gi   5      15.784  6.618   5.349     32.8Mi/4Gi  0      30000000/0/0          0       444Mi   succeeded/success  WAIT>ENGINE,LOW-MEM
+model.duckfleet_demo.fact_events   isolated  2    4Gi  2Gi   3      15.204  6.032   0.305     65.1Mi/2Gi  0      1000000/0/0           16.5Mi  14.8Mi  succeeded/success  WAIT>ENGINE,LOW-MEM
+model.duckfleet_demo.customer_ltv  isolated  2    4Gi  2Gi   5      12.445  6.336   0.781     351Mi/2Gi   0      200/0/0               323Mi   7.82Ki  succeeded/success  WAIT>ENGINE,LOW-MEM
+TOTAL  nodes=20  wall_s=152.945  wait_s=37.718  engine_s=10.551  observed_cost=$0.005592  engine_cost=$0.000631  reserved_cost=$0.004961
+```
 
 The same IDs work from the CLI:
 
