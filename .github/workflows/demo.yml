@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: athvin/duck-fleet
-          ref: c279985808e45028f1d8ae64a33953531262712b
+          ref: e0e8934fd39fa73a851e14fa649e17194a13646e
           path: platform
           persist-credentials: false
       - name: Start a disposable gateway and workers
@@ -33,7 +33,7 @@ jobs:
           DUCKFLEET_NAMESPACE: duckfleet-dev
         run: |
           dest=$(mktemp -d)
-          gh release download duckfleet-v0.1.14 --repo athvin/dbt --dir "$dest" \
+          gh release download duckfleet-v0.1.15 --repo athvin/dbt --dir "$dest" \
             --pattern dbt-linux-x86_64.tar.gz --pattern dbt-linux-x86_64.tar.gz.sha256
           (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar xzf dbt-linux-x86_64.tar.gz dbt)
           cp "$dest/dbt" "$RUNNER_TEMP/dbt"
@@ -55,6 +55,7 @@ jobs:
         with:
           name: demo-history
           path: |
+            target/verified-placement.txt
             target/failure-tour/*/*/evidence.json
             target/failure-tour/*/*/dbt.log
             target/verified-spill.json

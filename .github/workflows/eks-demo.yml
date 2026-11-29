@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           dest=$(mktemp -d)
-          gh release download duckfleet-v0.1.14 --repo athvin/dbt --dir "$dest" \
+          gh release download duckfleet-v0.1.15 --repo athvin/dbt --dir "$dest" \
             --pattern dbt-linux-x86_64.tar.gz --pattern dbt-linux-x86_64.tar.gz.sha256
           (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar xzf dbt-linux-x86_64.tar.gz dbt)
           echo "$dest" >> "$GITHUB_PATH"

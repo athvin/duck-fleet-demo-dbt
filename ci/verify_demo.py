@@ -110,6 +110,7 @@ def main():
         # 30M-row input and 8Gi envelope, with two CPUs available per mart.
         subprocess.run(["dbt", "--profiles-dir", ".", "build", "--threads", "1",
                         "--vars", '{"raw_events_cpu": 2}'], env=env, check=True)
+        subprocess.run(["python3", "ci/verify_placement.py"], env=env, check=True)
         verify(token, started, env)
         verify_contract.verify(env)
         verify_incremental.verify(token, env, api)

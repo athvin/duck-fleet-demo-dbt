@@ -122,7 +122,7 @@ and the serving model.
 
 ```sh
 brew install athvin/duckfleet/dbt-duckfleet   # dbt with the DuckFleet adapter
-brew install athvin/duckfleet/duckfleet       # the DuckFleet CLI (used by ./placement)
+brew install athvin/duckfleet/duckfleet       # the DuckFleet CLI
 ```
 
 `dbt-duckfleet` is the [athvin/dbt](https://github.com/athvin/dbt) fork of
@@ -176,7 +176,7 @@ source .duckfleet/env       # once per shell: DUCKFLEET_URL and DUCKFLEET_TOKEN
 
 dbt deps                    # dbt_utils, dbt_expectations: ordinary dbt packages
 dbt build                   # plain dbt
-./placement                 # where each model ran, from DuckFleet's query_history
+./placement                 # measured placement of the last dbt invocation
 dbt source freshness --select source:generated.raw_events
 dbt docs generate --write-catalog --target-path target/docs
 ```
@@ -192,21 +192,34 @@ export DUCKFLEET_TOKEN=...      # your token, issued once (see Operators, step 5
 From there it's just dbt: `dbt run -s daily_revenue`, `dbt test`, `dbt debug`.
 Put the two variables in a `.envrc` with [direnv](https://direnv.net) to skip the exports.
 
-`./placement` reads DuckFleet's own `duckfleet_system.query_history`. Each row shows where a node ran. Here is an excerpt from a build:
+Run `./placement` to see every node from your last dbt invocation. The report reads
+`duckfleet_system.model_runs` using the analyst token. On older gateways it groups
+the available statement history. It requires Python 3 and the two connection
+environment variables. `./placement 2h` reports executions in a time window.
+
+The report shows CPU, container RAM and disk, statement count, wall seconds,
+isolated pod wait, engine time, peak buffer memory versus the DuckDB limit,
+spill bytes, inserted/updated/deleted rows, read/write bytes and status. Wall
+time comes from the dbt artifact for the last run. A time window shows elapsed
+time between the first and last retained statements. Node times can overlap.
+`WAIT>ENGINE` means pod provisioning took longer than SQL execution.
+`SPILL` means the engine recorded spilled bytes. `LOW-MEM` means observed peak
+memory was below 25% of the DuckDB limit. Missing observations display as
+`n/a`. The SQL status is followed by the dbt verdict when the artifact is
+available. Totals show the two observed usage meters and their combined cost.
+
+The 30-million-row Kubernetes build produced these three rows. The total covers
+all 20 nodes. [Kubernetes run and complete report](https://github.com/athvin/duck-fleet-demo-dbt/actions/runs/46269726278)
 
 ```text
-MODEL           TIER        CPU  MEMORY  STMTS  ENGINE_MS  STATUS
-seed:customers  persistent  1    1Gi     4      180        succeeded
-stg_customers   persistent  1    1Gi     6      41         succeeded
-raw_events      isolated    3    8Gi     8      5955       succeeded
-customer_ltv    isolated    2    4Gi     8      2586       succeeded
-daily_revenue   isolated    2    4Gi     8      ...        succeeded
-...
+NODE                               TIER      CPU  RAM  DISK  STMTS  WALL_s  WAIT_s  ENGINE_s  PEAK/LIMIT  SPILL  INSERT/UPDATE/DELETE  READ    WRITE   STATUS             FLAGS
+model.duckfleet_demo.raw_events    isolated  2    8Gi  2Gi   5      15.784  6.618   5.349     32.8Mi/4Gi  0      30000000/0/0          0       444Mi   succeeded/success  WAIT>ENGINE,LOW-MEM
+model.duckfleet_demo.fact_events   isolated  2    4Gi  2Gi   3      15.204  6.032   0.305     65.1Mi/2Gi  0      1000000/0/0           16.5Mi  14.8Mi  succeeded/success  WAIT>ENGINE,LOW-MEM
+model.duckfleet_demo.customer_ltv  isolated  2    4Gi  2Gi   5      12.445  6.336   0.781     351Mi/2Gi   0      200/0/0               323Mi   7.82Ki  succeeded/success  WAIT>ENGINE,LOW-MEM
+TOTAL  nodes=20  wall_s=152.945  wait_s=37.718  engine_s=10.551  observed_cost=$0.005592  engine_cost=$0.000631  reserved_cost=$0.004961
 ```
 
-It reports your last `dbt` invocation: every statement carries dbt's
-`invocation_id` and a per-model `model_run_id`. `./placement 2h` shows everything
-in a window instead. The same IDs work from the CLI:
+The same IDs work from the CLI:
 
 ```sh
 duckfleet history --invocation-id "$(jq -r .metadata.invocation_id target/run_results.json)"
