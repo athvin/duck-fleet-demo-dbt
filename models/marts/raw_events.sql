@@ -3,6 +3,7 @@
 {{ config(meta={'platform': {'cpu': var('raw_events_cpu', 3), 'memory': '8Gi', 'tags': {'team': 'demo', 'tier': 'transform'}}}) }}
 select
     i as event_id,
+    current_timestamp as loaded_at,
     (hash(i) % 200 + 200) % 200 + 1 as customer_id,
     timestamp '2026-01-01' + to_seconds(i % 28512000) as event_at,
     round(((hash(i * 7) % 50000 + 50000) % 50000) / 100.0, 2)::decimal(18, 2) as amount,

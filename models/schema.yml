@@ -44,6 +44,28 @@ models:
       - name: day
         data_tests: [not_null]
   - name: top_customers
+    description: The ten customers with the highest lifetime revenue.
+    config:
+      materialized: table
+      contract: {enforced: true}
     columns:
       - name: customer_id
+        data_type: bigint
+        constraints: [{type: not_null}]
         data_tests: [unique]
+      - {name: name, data_type: varchar}
+      - {name: region, data_type: varchar}
+      - {name: lifetime_value, data_type: 'decimal(38,2)'}
+
+sources:
+  - name: generated
+    description: Data generated in this demo's target schema.
+    schema: "{{ target.schema }}"
+    tables:
+      - name: raw_events
+        description: Event data from the last successful raw_events build.
+        config:
+          loaded_at_field: loaded_at
+          freshness:
+            warn_after: {count: 24, period: hour}
+            error_after: {count: 48, period: hour}
