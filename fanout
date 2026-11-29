@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")" && pwd)
+if [[ -z "${DUCKFLEET_TOKEN:-}" && -f "$ROOT/.duckfleet/env" ]]; then source "$ROOT/.duckfleet/env"; fi
+: "${DUCKFLEET_URL:?set the gateway endpoint or run ./connect}"
+: "${DUCKFLEET_TOKEN:?set an analyst token or run ./connect}"
+cd "$ROOT"
+exec python3 ci/run_fanout.py "$@"

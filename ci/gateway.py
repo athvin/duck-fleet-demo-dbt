@@ -1,5 +1,7 @@
 """Read the DuckFleet HTTP API with the supplied credential."""
+import datetime as dt
 import json
+import time
 import os
 import urllib.parse
 import urllib.request
@@ -26,3 +28,24 @@ def history(token, invocation, **extra_filters):
             break
         filters["before"] = page["next_before"]
     return rows
+
+
+def check_pods(token, started, builds, errors):
+    sql = """SELECT pod_name, started_at, ended_at FROM duckfleet_system.compute_history
+        WHERE requested_at >= $1 AND requested_at < $2 AND invocation_id = $3"""
+    deadline = time.monotonic() + 90
+    while True:
+        pending = []
+        for phase, build in builds.items():
+            params = [started.isoformat(), (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1)).isoformat(),
+                      build["invocation"]]
+            allocations = api(token, "/v1/system/query", {"sql": sql, "parameters": params})["rows"]
+            active = [row[0] for row in allocations if not row[2]]
+            recorded = {row[0] for row in allocations if row[1]}
+            missing = set(build["pods"]) - recorded
+            if active or missing:
+                pending.append(f"{phase} pods still live {active}, missing allocation evidence {sorted(missing)}")
+        if not pending or time.monotonic() >= deadline:
+            errors.extend(pending)
+            return
+        time.sleep(2)

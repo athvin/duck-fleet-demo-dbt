@@ -144,6 +144,22 @@ port-forward. If it drops (after a laptop sleep or a gateway restart), run
 kubectl --context <ctx> -n duckfleet-demo get pods -w
 ```
 
+## Run sixteen independent models
+
+With your analyst connection set, run `./fanout`. It builds the raw event
+table and submits 16 independent shards with 16 dbt threads. Each shard
+requests 3 CPUs, 4 GiB of memory and 2 GiB of disk. Together they request
+48 CPUs against the 40-CPU er-dev quota, so later pods wait for capacity.
+The default `dbt build` excludes the shards.
+
+The command checks all channel counts and revenue totals against the source,
+prints each node's observed pod wait, and waits for the gateway to confirm that
+all invocation pods have terminated. The dbt artifact stays in `target`, so
+`./placement` displays the same invocation afterwards. The verification details
+are in `target/verified-fanout.json`. The earlier 16-model er-dev trial took
+2 minutes 20 seconds. Timing depends on how much cluster capacity is warm.
+[Recorded er-dev trial](https://github.com/athvin/duck-fleet/issues/261)
+
 ## Run it twice
 
 The first build of `fact_events` reads the first 1,000,000 events. Advance the exclusive event ID cutoff to 1,010,000 to add 10,000 rows. The incremental query also revisits the last 1,000 keys. The model uses `event_id` as its unique key, and its uniqueness test runs with each build.

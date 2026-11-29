@@ -15,6 +15,11 @@ models:
       platform:
         tags:
           team: demo
+    fanout:
+      +enabled: "{{ var('enable_fanout', false) }}"
+      +materialized: table
+      +tags: [fanout]
+      +meta: {platform: {cpu: 3, memory: 4Gi, disk: 2Gi, tags: {team: demo, tier: fanout}}}
     staging:
       +materialized: view
     serving:
