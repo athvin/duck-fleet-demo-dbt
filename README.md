@@ -15,6 +15,14 @@ Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
 runs the model on, and removes. A model that names none stays on the
 persistent tier. See `dbt_project.yml` and `models/marts/raw_events.sql`.
 
+Tests can be sized too. The full build contains **18 nodes** (one seed, five
+models and twelve tests). `raw_revenue_reconciles` rescans the 30 million
+source events and compares their total revenue with the daily mart.
+`raw_event_ids_are_unique` checks the event key across the whole table.
+Each requests its own 2 CPU, 4 GiB memory and 2 GiB disk pod under the demo
+analyst policy. The ten other tests run on the persistent worker. Run
+`./placement` after the build to see the tier and size of each test.
+
 ## Install
 
 ```sh

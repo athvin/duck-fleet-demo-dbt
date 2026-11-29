@@ -40,6 +40,22 @@ def verify(token, started):
     assert all(row.get("tags", {}).get("team") == "demo" for row in rows)
     assert all(row["tags"].get("tier") == "transform" for row in rows if row["model_id"] in marts)
 
+    heavy = {"raw_revenue_reconciles", "raw_event_ids_are_unique"}
+    test_ids = {node for node in ids if node.startswith("test.")}
+    heavy_ids = {node for node in test_ids if manifest["nodes"][node]["name"] in heavy}
+    assert len(heavy_ids) == len(heavy)
+    test_pods = {node: set() for node in heavy_ids}
+    for row in rows:
+        node = row["model_id"]
+        if node in heavy_ids:
+            assert row["selected_mode"] == "isolated"
+            assert (row["selected_cpu"], row["selected_memory_bytes"], row["selected_disk_bytes"]) == (2, 4 << 30, 2 << 30)
+            test_pods[node].add(row["worker_id"])
+        elif node in test_ids:
+            assert row["selected_mode"] == "persistent", node
+    assert all(len(pods) == 1 for pods in test_pods.values())
+    assert len(set.union(*test_pods.values())) == len(heavy_ids)
+
     bounds = [
         (started - dt.timedelta(minutes=1)).isoformat(timespec="microseconds"),
         (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1)).isoformat(timespec="microseconds"),
@@ -52,7 +68,7 @@ def verify(token, started):
     totals = api(token, "/v1/system/query", {"sql": query, "parameters": bounds})["rows"]
     assert len(totals) == 1 and totals[0][0] == "demo" and int(totals[0][1]) > 0, totals
     report = {"invocation": invocation, "dbt_nodes": len(ids), "statements": len(rows),
-              "mart_nodes": sorted(marts), "engine_ms_by_team": totals}
+              "mart_nodes": sorted(marts), "isolated_tests": sorted(heavy_ids), "engine_ms_by_team": totals}
     Path("target/verified-history.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report), flush=True)
 
