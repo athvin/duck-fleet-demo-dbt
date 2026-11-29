@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Run one intentional failure and verify its history and cleanup as the demo analyst."""
+import argparse
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import uuid
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "ci"))
+from gateway import api, history
+
+CASES = {"capacity": ("run", "undersized_sort", "error"),
+         "warn": ("test", "tour_negative_order", "warn"),
+         "error": ("test", "tour_negative_order", "fail"),
+         "policy": ("run", "outside_demo_grant", "error")}
+
+
+def allocations(token, started, invocation):
+    sql = """SELECT pod_name, started_at, ended_at FROM duckfleet_system.compute_history
+             WHERE requested_at >= $1 AND requested_at < $2 AND invocation_id = $3"""
+    timeout = time.monotonic() + 90
+    while True:
+        end = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1)
+        rows = api(token, "/v1/system/query", {"sql": sql, "parameters": [started.isoformat(), end.isoformat(), invocation]})["rows"]
+        if all(row[2] for row in rows):
+            return rows
+        if time.monotonic() >= timeout:
+            raise ValueError(f"tour left an open allocation: {rows}")
+        time.sleep(2)
+
+
+def check(case, env, schema, target):
+    command, node, expected = CASES[case]
+    started = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)
+    args = ["dbt", "--profiles-dir", ".", command, "--select", node, "--vars", json.dumps({"demo_failure": case}),
+            "--target-path", str(target)]
+    run = subprocess.run(args, env=env, capture_output=True, text=True)
+    output = run.stdout + run.stderr
+    (target / "dbt.log").write_text(output)
+    print(output, flush=True)
+    artifact = json.loads((target / "run_results.json").read_text())
+    invocation = artifact["metadata"]["invocation_id"]
+    result, = artifact["results"]
+    if result["status"] != expected or (run.returncode == 0) != (case == "warn"):
+        raise ValueError(f"expected {expected} for {node}, got {result['status']} (exit {run.returncode})")
+    token = env["DUCKFLEET_TOKEN"]
+    rows = [r for r in history(token, invocation) if r["model_id"] == result["unique_id"]]
+    kinds = {row["failure_kind"] for row in rows if row.get("failure_kind")}
+    if case == "capacity":
+        if not (kinds & {"out_of_memory", "out_of_temp_disk"}) or "Session allocation was 1 CPU" not in output or "meta.platform." not in output:
+            raise ValueError(f"expected the engine failure and dbt sizing guidance, observed {sorted(kinds)}")
+    elif case == "policy":
+        if rows or "outside the principal's grants" not in output:
+            raise ValueError("expected the demo analyst's compute grant refusal before SQL started")
+    elif result.get("failures") != 1 or not rows or any(r["status"] != "succeeded" for r in rows):
+        raise ValueError("expected one failing fixture row and successful SQL execution")
+    pods = allocations(token, started, invocation)
+    expected_pods = 1 if case == "capacity" else 0
+    if len(pods) != expected_pods:
+        raise ValueError(f"unexpected allocations for {case}: {pods}")
+    # A failed CTAS or test must leave no final or intermediate relation in its private schema.
+    sql = f"select count(*) as leftover from information_schema.tables where table_catalog=current_database() and table_schema='{schema}'"
+    listing = subprocess.check_output(["dbt", "--profiles-dir", ".", "show", "--inline", sql, "--output", "json",
+                                       "--target-path", str(target / "catalog")], env=env, text=True)
+    if [json.loads(line) for line in listing.splitlines() if line.startswith("[{")] != [[{"leftover": 0}]]:
+        raise ValueError(f"tour schema contains a relation: {listing}")
+    return {"case": case, "invocation_id": invocation, "model_id": result["unique_id"], "dbt_status": expected,
+            "failures": result.get("failures"), "statements": len(rows), "failure_kinds": sorted(kinds),
+            "allocations": pods, "remaining_relations": 0}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("case", choices=CASES)
+    case = parser.parse_args().case
+    if not all(os.environ.get(k) for k in ("DUCKFLEET_TOKEN", "DUCKFLEET_URL")):
+        parser.error("set DUCKFLEET_URL and DUCKFLEET_TOKEN for the demo analyst")
+    os.chdir(ROOT)
+    schema = "demo_verify_" + uuid.uuid4().hex
+    env = {**os.environ, "DUCKFLEET_SCHEMA": schema}
+    target = Path("target/failure-tour") / case / schema
+    target.mkdir(parents=True)
+    subprocess.run(["dbt", "--profiles-dir", ".", "deps"], env=env, check=True)
+    try:
+        report = check(case, env, schema, target)
+    finally:
+        subprocess.run(["dbt", "--profiles-dir", ".", "run-operation", "cleanup_verification", "--args",
+                        json.dumps({"schema": schema}), "--target-path", str(target / "cleanup")], env=env, check=True)
+    (target / "evidence.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
+    print("Inspect the invocation with duckfleet history --invocation-id", report["invocation_id"])
+
+
+if __name__ == "__main__":
+    main()

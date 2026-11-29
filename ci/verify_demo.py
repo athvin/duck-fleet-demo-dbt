@@ -113,6 +113,8 @@ def main():
         verify(token, started, env)
         verify_contract.verify(env)
         verify_incremental.verify(token, env, api)
+        for case in ("capacity", "warn", "error", "policy"):
+            subprocess.run(["./failure-tour", case], env=env, check=True)
 
 
 if __name__ == "__main__":
