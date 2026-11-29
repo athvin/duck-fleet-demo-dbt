@@ -16,6 +16,7 @@ import uuid
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "ci"))
 from gateway import api, history
+from verify_snapshot import verify as verify_snapshot
 
 FACT = "model.duckfleet_demo.fact_events"
 GIB = 1 << 30
@@ -128,7 +129,8 @@ def measure(token, env, target, started, invocation, manifest):
 
 
 def check_rows(env, target, fact_count, phase, errors, scale):
-    counts = {"customers": 200, "stg_customers": 200, "raw_events": 30_000_000 * scale,
+    counts = {"customers": 200, "stg_customers": 200, "stg_customer_regions": 200,
+              "customer_regions": 200, "customer_region_history": 200, "raw_events": 30_000_000 * scale,
               "daily_revenue": 1320, "customer_ltv": 200, "top_customers": 10, "fact_events": fact_count}
     counts.update(shop_customers=2_000 * scale, shop_products=500 * scale, shop_orders=100_000 * scale,
                   shop_order_lines=400_000 * scale, order_line_facts=400_000 * scale,
@@ -175,6 +177,7 @@ def main():
     started = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)
     dbt = ["dbt", "--profiles-dir", "."]
     subprocess.run([*dbt, "deps"], env=env, check=True)
+    snapshots = []
     try:
         for phase, count, selection in [("fresh", 1_000_000, ["--full-refresh"]),
                                         ("incremental", 1_010_000, ["--select", "fact_events"])]:
@@ -202,6 +205,11 @@ def main():
                 manifest = json.loads((dest / "manifest.json").read_text())
                 builds[phase]["measurements"] = measure(token, env, dest / "metrics", started,
                                                        builds[phase]["invocation"], manifest)
+        if not errors:
+            try:
+                snapshots = verify_snapshot(env, target / "snapshots")
+            except (subprocess.CalledProcessError, ValueError) as error:
+                errors.append(f"customer snapshot verification failed: {error}")
     finally:
         try:
             check_pods(token, started, builds, errors)
@@ -213,7 +221,7 @@ def main():
     seconds = round(time.monotonic() - start, 2)
     if args.scale == 1 and seconds >= 600:
         errors.append(f"elapsed {seconds:.2f}s exceeds the 600s default-scale budget")
-    report = {"scale": args.scale, "schema": schema, "elapsed_seconds": seconds, "builds": builds, "differences": errors}
+    report = {"scale": args.scale, "schema": schema, "elapsed_seconds": seconds, "builds": builds, "customer_region_revisions": snapshots, "differences": errors}
     path = target / "verification.json"
     path.write_text(json.dumps(report, indent=2) + "\n")
     for error in errors:
