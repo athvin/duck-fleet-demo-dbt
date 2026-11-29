@@ -28,12 +28,15 @@ jobs:
           make test-k8s
       - name: Build the demo and verify user-visible session tags
         env:
+          GH_TOKEN: ${{ github.token }}
           DUCKFLEET_KUBE_CONTEXT: kind-demo-ci
           DUCKFLEET_NAMESPACE: duckfleet-dev
         run: |
-          container=$(docker create duckfleet-dbt:local)
-          docker cp "$container:/usr/local/bin/dbt" "$RUNNER_TEMP/dbt"
-          docker rm "$container"
+          dest=$(mktemp -d)
+          gh release download duckfleet-v0.1.14 --repo athvin/dbt --dir "$dest" \
+            --pattern dbt-linux-x86_64.tar.gz --pattern dbt-linux-x86_64.tar.gz.sha256
+          (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar xzf dbt-linux-x86_64.tar.gz dbt)
+          cp "$dest/dbt" "$RUNNER_TEMP/dbt"
           ./connect
           source .duckfleet/env
           PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_demo.py
