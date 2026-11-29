@@ -7,6 +7,7 @@ on Kubernetes, showing both kinds of compute behind one endpoint:
 | --- | --- | --- |
 | `customers` (seed), `stg_customers` | quick, light | the shared **persistent** worker |
 | `raw_events` (~30M synthetic events) | heavy transformation | its own **isolated pod**, 3 CPU / 8Gi |
+| `customer_journeys` | session and channel changes across 30M events | isolated pod, 2 CPU / 2Gi |
 | `daily_revenue`, `customer_ltv` | transformation | isolated pods, 2 CPU / 4Gi (the `marts` default) |
 | `top_customers` | small serving table with an enforced contract | persistent |
 | `fact_events` | incremental fact keyed by event ID | isolated pod, 2 CPU / 4Gi |
@@ -16,7 +17,7 @@ Sizing is ordinary dbt config: naming `cpu`, `memory`, or `disk` under
 runs the model on, and removes. A model that names none stays on the
 persistent tier. See `dbt_project.yml` and `models/marts/raw_events.sql`.
 
-Tests can be sized too. The full build contains **39 nodes** (one seed, nineteen
+Tests can be sized too. The full build contains **40 nodes** (one seed, twenty
 models, one snapshot, sixteen data tests and two unit tests). `raw_revenue_reconciles` rescans the 30 million
 source events and compares their total revenue with the daily mart.
 `raw_event_ids_are_unique` checks the event key across the whole table.
@@ -45,6 +46,27 @@ view exposes those totals. Three relationship tests check every generated foreig
 dbt build --select +shop_customer_activity
 dbt show --inline "select * from {{ ref('shop_customer_activity') }} order by customer_id limit 5"
 ```
+
+## Size a window model from its spill
+
+`customer_journeys` orders the first 30 million events by timestamp and event ID
+within each customer, at every scale. A gap longer than 15 minutes starts a new
+session. The model also counts channel changes between consecutive events.
+Its 2 GiB pod gives DuckDB a 1 GiB memory limit. Compare it with `customer_ltv`,
+which aggregates the same default input in a 4 GiB pod.
+
+```sh
+dbt build --select +customer_journeys customer_ltv
+./placement
+duckfleet advise model model.duckfleet_demo.customer_journeys --limit 100
+```
+
+Read peak buffer memory against the engine limit. A positive spill count means
+DuckDB wrote intermediate data to disk. Try more memory and compare spill and
+engine time on the same input. The comfortable aggregation should report zero
+bytes spilled. In a local DuckDB 2.0.1 calibration with two threads, the window
+query took 16.8 seconds and spilled 448 MiB at 1 GiB. At 2 GiB it took 15.7 seconds
+and spilled zero bytes. Pod startup and DuckLake I/O also contribute to dbt time.
 
 ## Test mart logic with inline rows
 

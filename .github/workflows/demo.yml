@@ -55,6 +55,7 @@ jobs:
         with:
           name: demo-history
           path: |
+            target/verified-spill.json
             target/verified-history.json
             target/verified-contract.json
             target/verified-incremental.json
