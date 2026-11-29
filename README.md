@@ -174,6 +174,43 @@ port-forward. If it drops (after a laptop sleep or a gateway restart), run
 kubectl --context <ctx> -n duckfleet-demo get pods -w
 ```
 
+## Scale the generated events
+
+Set `demo_scale` to the integer 1, 10, or 100. The default is 1. The raw event key
+range and the initial incremental fact grow together. The customer seed contains
+the same 200 reference rows at every scale. A manually supplied `event_cutoff`
+is always an absolute, exclusive event ID.
+
+| Scale | Raw rows | Initial fact rows | Raw pod (CPU / memory / disk) | Key uniqueness pod | Isolated grant ceiling (CPU / memory / disk) |
+| ---: | ---: | ---: | --- | --- | --- |
+| 1 | 30,000,000 | 1,000,000 | 3 / 8Gi / 2Gi | 2 / 4Gi / 2Gi | 3 / 8Gi / 2Gi |
+| 10 | 300,000,000 | 10,000,000 | 4 / 16Gi / 8Gi | 4 / 24Gi / 12Gi | 4 / 24Gi / 12Gi |
+| 100 | 3,000,000,000 | 100,000,000 | 12 / 64Gi / 16Gi | 16 / 192Gi / 32Gi | 16 / 192Gi / 32Gi |
+
+All scales also use the persistent `small` grant (1 CPU / 1Gi / 2Gi).
+At the two larger sizes, the fact key uniqueness test uses a 2 CPU / 8Gi / 8Gi
+isolated pod. The supplied policy covers all three scales. An operator can use
+the smaller grant shown above for an analyst running only that scale.
+
+```sh
+dbt build --vars '{demo_scale: 10}'
+./verify --scale 10 --measure-storage
+```
+
+The verifier uses its own new schema, builds every enabled node, advances the
+fact, and drops that schema after the checks. Its `verification.json` includes
+the wall time for each build, the largest measured DuckDB buffer allocation
+on each pod size, and the file count and bytes for the current DuckLake tables.
+Storage includes data and delete files. Old snapshots can retain additional
+objects after a drop until the operator's retention policy expires them.
+
+To remove a build you ran manually, use `DROP SCHEMA "<your_dedicated_demo_schema>"
+CASCADE` on the schema reserved for that run. In S3 Standard in Ohio, the first
+50 TB cost $0.023 per GiB-month. Multiply the measured `live_file_bytes` by
+`0.023 / 1073741824` for the current files' monthly storage charge. Include
+retained files when estimating a bucket bill. [AWS Ohio price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-2/index.json)
+and [S3 billing units](https://aws.amazon.com/s3/pricing/).
+
 ## Run it twice
 
 The first build of `fact_events` reads the first 1,000,000 events. Advance the exclusive event ID cutoff to 1,010,000 to add 10,000 rows. The incremental query also revisits the last 1,000 keys. The model uses `event_id` as its unique key, and its uniqueness test runs with each build.
@@ -270,7 +307,7 @@ provisioned this way:
    ```
    Give the printed user token to Alex through your private credential channel.
    Keep the credential ID for revocation. The policy grants the persistent
-   `small` pool and isolated pods up to 3 CPU, 8Gi memory and 10Gi disk.
+   `small` pool and isolated pods up to 16 CPU, 192Gi memory and 32Gi disk for the largest scale.
 
    To check expiry and last use, or to end access early, run these commands
    with the operator connection.
@@ -286,6 +323,7 @@ provisioned this way:
    ```
    Re-run step 3 to bring it back.
 
-The node pool allows m6i/m6a `large` and `xlarge` instances (4 vCPU / 16 GiB
-at most), so a single model can't currently ask for more than about
-3 CPU / 12Gi. Widening that pool is what unlocks larger pods.
+The er-dev boundary supports isolated pods up to 30 CPU and 240Gi when its
+dedicated node pool and quota have been applied. A separately provisioned demo
+namespace needs a node pool and quota that can fit the selected scale.
+[DuckFleet AWS sizing](https://github.com/athvin/duck-fleet/blob/main/infra/README.md)

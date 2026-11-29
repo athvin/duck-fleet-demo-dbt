@@ -89,7 +89,7 @@ def compare(token, project, config, grouped):
 def main():
     with tempfile.TemporaryDirectory() as directory, analyst() as token:
         project = Path(directory)
-        for name in ["models", "snapshots", "seeds", "dbt_packages", "profiles.yml", "packages.yml", "package-lock.yml"]:
+        for name in ["models", "snapshots", "macros", "seeds", "dbt_packages", "profiles.yml", "packages.yml", "package-lock.yml"]:
             src = Path(name)
             if src.is_dir():
                 shutil.copytree(src, project / name)
