@@ -1,0 +1,47 @@
+name: Verify the demo on Kubernetes
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: athvin/duck-fleet
+          ref: dbeb803e074b5160a6ab2d6db775f7b66e7f680e
+          path: platform
+          persist-credentials: false
+      - name: Start a disposable gateway and workers
+        working-directory: platform
+        env:
+          DUCKFLEET_KIND_CLUSTER: demo-ci
+          DUCKFLEET_KEEP_CLUSTER: 'true'
+          DUCKFLEET_K8S_PART: scale
+        run: |
+          bash scripts/ci/install-infra-tools.sh
+          bash scripts/ci/install-kind.sh
+          make test-k8s
+      - name: Build the demo and verify user-visible session tags
+        env:
+          DUCKFLEET_KUBE_CONTEXT: kind-demo-ci
+          DUCKFLEET_NAMESPACE: duckfleet-dev
+        run: |
+          container=$(docker create duckfleet-dbt:local)
+          docker cp "$container:/usr/local/bin/dbt" "$RUNNER_TEMP/dbt"
+          docker rm "$container"
+          ./connect
+          source .duckfleet/env
+          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_demo.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: demo-history
+          path: |
+            target/verified-history.json
+            target/run_results.json
+          if-no-files-found: ignore
