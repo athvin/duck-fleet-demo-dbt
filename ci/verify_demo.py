@@ -66,8 +66,11 @@ def main():
         token = credential["token"]
         env = {**os.environ, "DUCKFLEET_TOKEN": token}
         started = dt.datetime.now(dt.timezone.utc)
-        for command in ("deps", "build"):
-            subprocess.run(["dbt", "--profiles-dir", ".", command], env=env, check=True)
+        subprocess.run(["dbt", "--profiles-dir", ".", "deps"], env=env, check=True)
+        # The hosted control plane shares the runner with the demo. Keep the
+        # 30M-row input and 8Gi envelope, with two CPUs available per mart.
+        subprocess.run(["dbt", "--profiles-dir", ".", "build", "--threads", "1",
+                        "--vars", '{"raw_events_cpu": 2}'], env=env, check=True)
         verify(token, started)
     finally:
         api(admin, "/v1/credentials/" + credential["credential_id"], method="DELETE")
