@@ -68,6 +68,26 @@ bytes spilled. In a local DuckDB 2.0.1 calibration with two threads, the window
 query took 16.8 seconds and spilled 448 MiB at 1 GiB. At 2 GiB it took 15.7 seconds
 and spilled zero bytes. Pod startup and DuckLake I/O also contribute to dbt time.
 
+## Explore failures with a demo analyst
+
+Run any case from the project directory. The tour enables only the selected node
+in a fresh schema, checks its dbt result and statement history, waits for every
+allocation to end, and checks for partial tables before removing the schema.
+The default `dbt build` excludes the tour nodes. A tour command exits successfully
+when it observes the expected failure and verifies cleanup.
+
+| Command | dbt output | DuckFleet history | Fix |
+| --- | --- | --- | --- |
+| `./failure-tour capacity` | The 30M-row sort exhausts temp disk. The message names the 1 CPU / 1Gi memory / 1Gi disk allocation and suggests `meta.platform.disk`. | The failed CTAS has `failure_kind=out_of_temp_disk`. Its isolated pod ends. | Increase the model's disk allocation or sort fewer rows. |
+| `./failure-tour warn` | The negative-order fixture returns one row. dbt reports a warning and exits successfully. | The persistent SQL succeeds and returns the failure count. | Correct the negative amount or change the rule when that value is legitimate. |
+| `./failure-tour error` | The same row fails the error-severity test and dbt exits unsuccessfully. | The persistent SQL succeeds. The artifact records `fail` and one failing row. | Correct the input or the test and rerun it. |
+| `./failure-tour policy` | Opening a 17-CPU session is outside the demo analyst's grant. | The gateway refuses the session before dispatch. The model has zero statements and zero pod allocations. | Use at most the 16 CPUs in the documented grant or request a reviewed grant change. |
+
+The command prints the invocation ID for `duckfleet history --invocation-id <id>`.
+The dbt transcript, `run_results.json`, and the verified history counts are under
+`target/failure-tour/<case>/<schema>/`. Use the named demo analyst from `policy.json`
+so the policy case exercises the documented grant.
+
 ## Test mart logic with inline rows
 
 With dbt-duckfleet v0.1.12 or later, a full build also checks two unit tests on
