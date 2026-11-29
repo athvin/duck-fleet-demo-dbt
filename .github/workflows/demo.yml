@@ -37,11 +37,24 @@ jobs:
           ./connect
           source .duckfleet/env
           PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_demo.py
+      - name: Compare independent and grouped demo tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/group-adapter"
+          gh release download duckfleet-v0.1.11 --repo athvin/dbt --dir "$RUNNER_TEMP/group-adapter" \
+            --pattern 'dbt-linux-x86_64.tar.gz' --pattern 'dbt-linux-x86_64.tar.gz.sha256'
+          (cd "$RUNNER_TEMP/group-adapter" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar xzf dbt-linux-x86_64.tar.gz dbt)
+          python3 -m venv "$RUNNER_TEMP/group-python"
+          "$RUNNER_TEMP/group-python/bin/pip" install PyYAML==6.0.3
+          source .duckfleet/env
+          PATH="$RUNNER_TEMP/group-adapter:$PATH" "$RUNNER_TEMP/group-python/bin/python" ci/verify_groups.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: demo-history
           path: |
             target/verified-history.json
+            target/verified-groups.json
             target/run_results.json
           if-no-files-found: ignore

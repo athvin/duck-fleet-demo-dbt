@@ -1,4 +1,5 @@
 """Build on a disposable gateway with the documented analyst policy."""
+from contextlib import contextmanager
 import datetime as dt
 import json
 import os
@@ -57,20 +58,25 @@ def verify(token, started):
     print(json.dumps(report), flush=True)
 
 
-def main():
+@contextmanager
+def analyst():
     admin = os.environ.pop("DUCKFLEET_TOKEN")
     principal = "demo-ci-" + uuid.uuid4().hex[:12]
     credential = api(admin, "/v1/credentials", {"principal": principal, "expires_seconds": 3600})
     try:
         api(admin, "/v1/principals/" + principal + "/policy", json.loads(Path("policy.json").read_text()), "PUT")
-        token = credential["token"]
+        yield credential["token"]
+    finally:
+        api(admin, "/v1/credentials/" + credential["credential_id"], method="DELETE")
+
+
+def main():
+    with analyst() as token:
         env = {**os.environ, "DUCKFLEET_TOKEN": token}
         started = dt.datetime.now(dt.timezone.utc)
         for command in ("deps", "build"):
             subprocess.run(["dbt", "--profiles-dir", ".", command], env=env, check=True)
         verify(token, started)
-    finally:
-        api(admin, "/v1/credentials/" + credential["credential_id"], method="DELETE")
 
 
 if __name__ == "__main__":
