@@ -30,7 +30,7 @@ def verify(env):
         project = Path(tmp)
         shutil.copytree("models", project / "models")
         shutil.copy2("dbt_project.yml", project / "dbt_project.yml")
-        for entry in ["packages.yml", "package-lock.yml", "dbt_packages", "seeds", "tests"]:
+        for entry in ["packages.yml", "package-lock.yml", "dbt_packages", "seeds", "tests", "snapshots"]:
             (project / entry).symlink_to(Path(entry).resolve())
         schema = project / "models/schema.yml"
         valid = schema.read_text()
