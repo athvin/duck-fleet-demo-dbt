@@ -46,7 +46,7 @@ jobs:
       - name: Verify a fresh build and incremental replay with an analyst token
         run: |
           source .duckfleet/env
-          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_as_analyst.py --threads 1 --raw-events-cpu 2
+          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_as_analyst.py --threads 1 --raw-events-cpu 2 --measure-storage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

@@ -8,12 +8,20 @@ models:
               name: raw_event_ids_are_unique
               config:
                 meta:
-                  platform: {cpu: 2, memory: 4Gi, disk: 2Gi, tags: {team: demo}}
+                  platform:
+                    cpu: "{{ {1: 2, 10: 4, 100: 16}[var('demo_scale', 1) | int] }}"
+                    memory: "{{ {1: '4Gi', 10: '24Gi', 100: '192Gi'}[var('demo_scale', 1) | int] }}"
+                    disk: "{{ {1: '2Gi', 10: '12Gi', 100: '32Gi'}[var('demo_scale', 1) | int] }}"
+                    tags: {team: demo}
   - name: fact_events
     description: Order events loaded up to the exclusive event_cutoff.
     columns:
       - name: event_id
-        data_tests: [unique]
+        data_tests:
+          - unique:
+              config:
+                meta:
+                  platform: "{{ {'tags': {'team': 'demo'}} if var('demo_scale', 1) == 1 else {'cpu': 2, 'memory': '8Gi', 'disk': '8Gi', 'tags': {'team': 'demo'}} }}"
   - name: stg_customers
     columns:
       - name: customer_id
