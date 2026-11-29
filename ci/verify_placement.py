@@ -35,6 +35,18 @@ def main():
     assert report["costs"].get("compute") is not None, report["costs"]
     rendered = subprocess.check_output(["./placement"], text=True)
     assert f"TOTAL  nodes={len(nodes)}" in rendered and invocation in rendered
+    indexed = {r["model_id"]: r for r in rows}
+    for model, expect_spill in [("customer_journeys", True), ("customer_ltv", False)]:
+        node = "model.duckfleet_demo." + model
+        row = indexed[node]
+        peak, cap = int(row[placement.PEAK]), int(row[placement.CAP])
+        spill = int(row["bytes_spilled"])
+        assert (spill > 0) == expect_spill, (node, spill)
+        if expect_spill:
+            assert peak >= .8 * cap, (node, peak, cap)
+        line = next(s for s in rendered.splitlines() if s.split()[:1] == [node])
+        assert f"{placement.quantity(peak)}/{placement.quantity(cap)}" in line
+        assert ("SPILL" in line) == expect_spill, line
     window = subprocess.check_output(["./placement", "30m"], text=True)
     assert "time window" in window and "model.duckfleet_demo.raw_events" in window
     Path("target/verified-placement.txt").write_text(rendered)

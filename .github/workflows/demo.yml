@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: athvin/duck-fleet
-          ref: bb4079dcec157b130dca0fe71b7dd891d7626811
+          ref: e0e8934fd39fa73a851e14fa649e17194a13646e
           path: platform
           persist-credentials: false
       - name: Start a disposable gateway and workers
