@@ -15,7 +15,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "ci"))
-from gateway import api, history
+from gateway import api, check_pods, history
 from verify_snapshot import verify as verify_snapshot
 
 FACT = "model.duckfleet_demo.fact_events"
@@ -70,27 +70,6 @@ def inspect_build(target, phase, token, errors):
         if observed[node] != {desired}:
             errors.append(f"{phase} {node} placement expected {desired}, got {list(observed[node])}")
     return {"invocation": invocation, "node_count": len(statuses), "pods": sorted(pods)}
-
-
-def check_pods(token, started, builds, errors):
-    sql = """SELECT pod_name, started_at, ended_at FROM duckfleet_system.compute_history
-        WHERE requested_at >= $1 AND requested_at < $2 AND invocation_id = $3"""
-    deadline = time.monotonic() + 90
-    while True:
-        pending = []
-        for phase, build in builds.items():
-            params = [started.isoformat(), (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1)).isoformat(),
-                      build["invocation"]]
-            allocations = api(token, "/v1/system/query", {"sql": sql, "parameters": params})["rows"]
-            active = [row[0] for row in allocations if not row[2]]
-            recorded = {row[0] for row in allocations if row[1]}
-            missing = set(build["pods"]) - recorded
-            if active or missing:
-                pending.append(f"{phase} pods still live {active}, missing allocation evidence {sorted(missing)}")
-        if not pending or time.monotonic() >= deadline:
-            errors.extend(pending)
-            return
-        time.sleep(2)
 
 
 def measure(token, env, target, started, invocation, manifest):
