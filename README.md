@@ -48,6 +48,24 @@ You also need **kubectl**, with a kubeconfig context for the cluster running
 DuckFleet, plus whatever credentials that context needs (for EKS, a valid AWS
 SSO login).
 
+## Verify a fresh build and incremental replay
+
+With Python 3, dbt-duckfleet, and the endpoint URL and analyst token in your
+environment, run:
+
+```sh
+./verify
+```
+
+The command installs the dbt packages and builds the project in a fresh
+`demo_verify_<id>` schema. It checks the rows in each model and seed, then advances
+the event cutoff from 1,000,000 to 1,010,000 and checks the incremental fact again.
+For each invocation it compares dbt's node statuses and requested resources with
+the actual query history and waits for every isolated reservation to end. It
+removes its own schema and saves the invocations, counts, elapsed time and any
+differences under `target/verify/<schema>/verification.json`. A difference or a
+default-scale run taking ten minutes or more exits nonzero.
+
 ## Run it
 
 ```sh
