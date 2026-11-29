@@ -56,6 +56,18 @@ def verify(token, started):
     # dbt creates a constrained table and then loads it with an INSERT.
     serving_types = {row["statement_type"] for row in rows if row["model_id"] == "model.duckfleet_demo.top_customers"}
     assert {"other_ddl", "insert"} <= serving_types, serving_types
+    expected_inserts = {"model.duckfleet_demo.raw_events": 30_000_000,
+                        "model.duckfleet_demo.customer_ltv": 200,
+                        "model.duckfleet_demo.daily_revenue": 1_320}
+    inserted = {}
+    for row in builds:
+        node = row["model_id"]
+        if node in expected_inserts:
+            detail = api(token, "/v1/queries/" + row["query_id"])
+            assert (detail["result_rows"], detail["rows_inserted"], detail["rows_updated"], detail["rows_deleted"]) == (
+                1, expected_inserts[node], 0, 0), (node, detail["result_rows"], detail["rows_inserted"])
+            inserted[node] = row["rows_inserted"]
+    assert inserted == expected_inserts, inserted
     assert ids <= {row["model_id"] for row in rows}
     assert all(row.get("tags", {}).get("team") == "demo" for row in rows)
     assert all(row["tags"].get("tier") == "transform" for row in rows if row["model_id"] in marts)
@@ -89,7 +101,7 @@ def verify(token, started):
     assert len(totals) == 1 and totals[0][0] == "demo" and int(totals[0][1]) > 0, totals
     report = {"invocation": invocation, "dbt_nodes": len(ids), "statements": len(rows),
               "mart_nodes": sorted(marts), "isolated_tests": sorted(heavy_ids), "engine_ms_by_team": totals,
-              "create_table_as_by_table_model": dict(table_builds)}
+              "create_table_as_by_table_model": dict(table_builds), "rows_inserted_by_table_model": inserted}
     Path("target/verified-history.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report), flush=True)
 
