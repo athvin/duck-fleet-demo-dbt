@@ -1,22 +1,30 @@
 name: Verify the demo on Kubernetes
-on:
-  pull_request:
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  demo:
+  matched-default:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 85
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [ABBA, BAAB]
+    env:
+      DUCKFLEET_KUBE_CONTEXT: kind-demo-ci
+      DUCKFLEET_NAMESPACE: duckfleet-dev
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: athvin/duck-fleet
           ref: c279985808e45028f1d8ae64a33953531262712b
           path: platform
           persist-credentials: false
-      - name: Start a disposable gateway and workers
+      - name: Start the same disposable gateway, workers and dbt binary as the original scale trial
         working-directory: platform
         env:
           DUCKFLEET_KIND_CLUSTER: demo-ci
@@ -26,36 +34,54 @@ jobs:
           bash scripts/ci/install-infra-tools.sh
           bash scripts/ci/install-kind.sh
           make test-k8s
-      - name: Build the demo and verify user-visible session tags
-        env:
-          DUCKFLEET_KUBE_CONTEXT: kind-demo-ci
-          DUCKFLEET_NAMESPACE: duckfleet-dev
-        run: |
           container=$(docker create duckfleet-dbt:local)
           docker cp "$container:/usr/local/bin/dbt" "$RUNNER_TEMP/dbt"
           docker rm "$container"
+      - name: Verify each original project in a clean schema
+        env:
+          ARM_ORDER: ${{ matrix.order }}
+        run: |
+          set -euo pipefail
           ./connect
           source .duckfleet/env
-          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_demo.py
-      - name: Compare independent and grouped demo tests
-        run: |
-          python3 -m venv "$RUNNER_TEMP/group-python"
-          "$RUNNER_TEMP/group-python/bin/pip" install PyYAML==6.0.3
-          source .duckfleet/env
-          PATH="$RUNNER_TEMP:$PATH" "$RUNNER_TEMP/group-python/bin/python" ci/verify_groups.py
-      - name: Verify a fresh build and incremental replay with an analyst token
-        run: |
-          source .duckfleet/env
-          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_as_analyst.py --threads 1 --raw-events-cpu 2 --measure-storage
+          export PATH="$RUNNER_TEMP:$PATH"
+          mkdir results
+          sha256sum "$RUNNER_TEMP/dbt" > results/dbt.sha256
+          for (( i=0; i<${#ARM_ORDER}; i++ )); do
+            arm=${ARM_ORDER:i:1}
+            case "$arm" in
+              A) revision=b04b45649bcdedeb6f36c51e288100f37c8e8dfa ;;
+              B) revision=7dd390c3971847503dc05858ab54d9ef33194dea ;;
+              *) exit 1 ;;
+            esac
+            dir="$RUNNER_TEMP/arm-$i-$arm"
+            out="$GITHUB_WORKSPACE/results/$i-$arm"
+            mkdir -p "$dir" "$out"
+            git archive "$revision" | tar -x -C "$dir"
+            printf '%s\n' "$revision" > "$out/revision"
+            # Both use a named analyst, one thread and the original 2-CPU fixture.
+            # Omit optional storage measurement in both arms.
+            status=0
+            (cd "$dir" && python3 ci/verify_as_analyst.py --threads 1 --raw-events-cpu 2) || status=$?
+            for trial in "$dir"/target/verify/*; do
+              if [[ -f "$trial/verification.json" ]]; then cp "$trial/verification.json" "$out/"; fi
+              for phase in fresh incremental; do
+                if [[ -f "$trial/$phase/run_results.json" ]]; then
+                  cp "$trial/$phase/run_results.json" "$out/$phase.json"
+                fi
+              done
+            done
+            if ((status != 0)); then exit "$status"; fi
+            jq -e '.differences == [] and .builds.fresh.node_count == 22 and .builds.incremental.node_count == 2' "$out/verification.json"
+            jq -e '.elapsed_time > 0 and (.results | length == 22)' "$out/fresh.json"
+            jq -e '.elapsed_time > 0 and (.results | length == 2)' "$out/incremental.json"
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: demo-history
-          path: |
-            target/verified-history.json
-            target/verified-contract.json
-            target/verified-incremental.json
-            target/verified-groups.json
-            target/run_results.json
-            target/verify/*/verification.json
-          if-no-files-found: ignore
+          name: default-scale-${{ matrix.order }}
+          path: results
+          if-no-files-found: warn
+      - name: Delete this runner's disposable cluster
+        if: always()
+        run: kind delete cluster --name demo-ci
