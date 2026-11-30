@@ -1,5 +1,7 @@
 """Verify generated-source freshness, the serving contract and the exported docs."""
+from datetime import datetime, timedelta
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -36,11 +38,35 @@ def verify(env):
         valid = schema.read_text()
         declaration = "name: lifetime_value, data_type: 'decimal(38,2)'"
         assert valid.count(declaration) == 1
+        # Exercise the published error threshold on a copy of the source definition.
+        # Shift only the clock value read by this invocation.
+        field = "loaded_at_field: loaded_at"
+        assert valid.count(field) == 1
+        schema.write_text(valid.replace(field, "loaded_at_field: loaded_at - interval '72 hours'"))
+        stale = subprocess.run(
+            ["dbt", "--profiles-dir", str(Path.cwd()), "source", "freshness", "--select",
+             "source:generated.raw_events", "--target-path", "target/stale"],
+            env=env, cwd=project, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        stale_rows = json.loads((project / "target/stale/sources.json").read_text())["results"]
+        assert stale.returncode and len(stale_rows) == 1, stale.stdout
+        stale_row = stale_rows[0]
+        assert stale_row["unique_id"] == source and stale_row["status"].lower() == "error", stale_row
+        def timestamp(value):
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        age = timestamp(stale_row["snapshotted_at"]) - timestamp(stale_row["max_loaded_at"])
+        assert age >= timedelta(hours=48), stale_row
+
         schema.write_text(valid.replace(declaration, "name: lifetime_value, data_type: date"))
         wrong = subprocess.run(["dbt", "--profiles-dir", str(Path.cwd()), "build", "--project-dir", str(project), "--select", "top_customers"],
                                env=env, cwd=project, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         assert wrong.returncode and "enforced contract that failed" in wrong.stdout and "lifetime_value" in wrong.stdout, wrong.stdout
     report = {"source": source, "freshness": entries[0]["status"], "loaded_at": entries[0]["max_loaded_at"],
+              "stale_status": stale_row["status"], "stale_age_hours": age.total_seconds() / 3600,
               "contract": serving, "rejected_type": "date", "docs_index": str(docs / "index.html")}
     Path("target/verified-contract.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report), flush=True)
+
+
+if __name__ == "__main__":
+    verify(os.environ.copy())
