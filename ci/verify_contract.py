@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Verify generated-source freshness, the serving contract and the exported docs."""
 from datetime import datetime, timedelta
 import json
