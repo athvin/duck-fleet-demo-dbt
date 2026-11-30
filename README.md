@@ -295,7 +295,9 @@ The report counts the pod wait once and takes the union of the gateway statement
 intervals. It then credits additional time observed at the dbt task boundaries
 and in the client's open, query and close calls. Overlapping intervals receive
 credit once. Each node includes the remaining gaps, missing observations and
-the difference against dbt's own `execution_time`. Nodes can run concurrently.
+the difference against dbt's own `execution_time`. The output includes both
+verdicts, statement types, retry timing and requests that ended without a
+session. Nodes can run concurrently.
 
 ## Scale the generated events
 

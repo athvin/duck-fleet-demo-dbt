@@ -20,6 +20,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check fan-out accounting
+        run: python3 ci/test_fanout_timing_report.py
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: athvin/duck-fleet
@@ -182,7 +184,9 @@ jobs:
             jq -e '{remaining_isolated_pods:(.items|length)} | select(.remaining_isolated_pods==0)' > target/verified-fanout-teardown.json
       - name: Reconcile each timed model
         if: inputs.trace_fanout
-        run: python3 ci/fanout_timing_report.py target > target/verified-fanout-summary.json
+        run: |
+          python3 ci/fanout_timing_report.py target > "$RUNNER_TEMP/fanout-summary.json"
+          mv "$RUNNER_TEMP/fanout-summary.json" target/verified-fanout-summary.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

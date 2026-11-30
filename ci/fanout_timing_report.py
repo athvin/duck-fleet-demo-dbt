@@ -1,5 +1,6 @@
 """Explain one diagnostic fan-out using the matching run results and gateway observations."""
 import argparse
+from collections import Counter
 import datetime as dt
 import json
 from pathlib import Path
@@ -38,6 +39,8 @@ def uncovered(frame, spans):
 
 def explain(result, model, capture):
     node = model["model_id"]
+    if model["status"] != "succeeded" or model["dbt_status"] != result["status"] or result["status"] != "success":
+        raise ValueError(f"{node}: model view and dbt must both record success")
     run, = (s for s in result["timing"] if s["name"] == "execute")
     start, end = (timestamp_us(run[key]) for key in ("started_at", "completed_at"))
     if end <= start:
@@ -53,6 +56,10 @@ def explain(result, model, capture):
     if len(pods) != 1 or pods[0]["state"] != "terminated" or not pods[0]["ended_at"]:
         raise ValueError(f"{node}: expected one terminated shard pod")
     pod = pods[0]
+    waits = {(q["session_capacity_wait_ms"], q["session_pod_startup_ms"], q["session_node_newly_added"]) for q in queries}
+    if len(waits) != 1:
+        raise ValueError(f"{node}: queries disagree about their session's provisioning")
+    capacity, startup, new_node = waits.pop()
     request_ids = {q["request_id"] for q in queries}
     if not all(request_ids) or len(request_ids) != len(queries) or any(
         q["worker_id"] != pod["pod_name"] or q["status"] != "succeeded" for q in queries
@@ -100,7 +107,13 @@ def explain(result, model, capture):
     artifact_ms = result["execution_time"] * 1000
     server_ms = contributions["pod_wait"] + contributions["server_statements"]
     explained_ms = (end - start - remaining) / 1000
-    output = {"node": node, "session": session, "queries": len(queries),
+    output = {"node": node, "session": session, "pod": pod["pod_name"], "queries": len(queries),
+              "gateway_status": model["status"], "dbt_status": result["status"],
+              "statement_types": dict(Counter(q["statement_type"] or "unknown" for q in queries)),
+              "rows_inserted": model.get("rows_inserted"),
+              "session_capacity_wait_ms": int(capacity) if capacity is not None else None,
+              "session_pod_startup_ms": int(startup) if startup is not None else None,
+              "session_node_newly_added": new_node,
               "transport_queries": len(calls), "missing": missing, "exclusive_ms": contributions,
               "dbt_ms": round(artifact_ms, 3), "envelope_ms": (end - start) / 1000,
               "artifact_minus_server_ms": round(artifact_ms - server_ms, 3),
@@ -117,8 +130,13 @@ def explain(result, model, capture):
             missing.append("open attempts")
         else:
             first_attempt = opened["start_unix_us"] + attempts[0]["begin_us"]
+            last_attempt = opened["start_unix_us"] + attempts[-1]["begin_us"]
             output.update(attempts=len(attempts), first_attempt_to_pod_ms=(requested - first_attempt) / 1000,
+                          last_attempt_to_pod_ms=(requested - last_attempt) / 1000,
                           ready_to_open_end_ms=(opened["start_unix_us"] + opened["total_us"] - ready) / 1000)
+            if len(attempts) > 1:
+                output["prior_attempts_ms"] = sum(a["end_us"] - a["begin_us"] for a in attempts[:-1]) / 1000
+                output["between_attempts_ms"] = sum(b["begin_us"] - a["end_us"] for a, b in zip(attempts, attempts[1:])) / 1000
             if task:
                 output["dispatch_to_first_attempt_ms"] = (first_attempt - dispatch[0]) / 1000
     return output
@@ -137,10 +155,17 @@ def report(directory):
     if len(shards) != 16 or {r["model_id"] for r in shards} != expected or fanout["source_differences"] or fanout["differences"]:
         raise ValueError("the input lacks a verified sixteen-shard build")
     by_id = {r["unique_id"]: r for r in results["results"] if r["status"] == "success"}
-    if not expected.issubset(by_id) or len({p["pod_name"] for p in data["pods"] if p["model_id"] in expected}) != 16:
-        raise ValueError("expected sixteen successful models on distinct physical pods")
+    if not expected.issubset(by_id):
+        raise ValueError("expected sixteen successful models")
+    nodes = [explain(by_id[m["model_id"]], m, data) for m in sorted(shards, key=lambda m: m["model_id"])]
+    if len({n["pod"] for n in nodes}) != 16 or len({n["session"] for n in nodes}) != 16:
+        raise ValueError("expected sixteen distinct shard pods and sessions")
+    # The gateway retains unsuccessful requests too. A request without a session
+    # must never count as another worker that executed a successful shard.
+    unstarted = [p for p in data["pods"] if p["model_id"] in expected and not p["session_id"]]
+    partial = [e for e in data["transport"] if not e.get("complete")]
     return {"invocation": data["invocation"], "dbt_process_seconds": fanout["wall_seconds"],
-            "nodes": [explain(by_id[m["model_id"]], m, data) for m in sorted(shards, key=lambda m: m["model_id"])]}
+            "requests_without_session": unstarted, "incomplete_transport": partial, "nodes": nodes}
 
 
 if __name__ == "__main__":
