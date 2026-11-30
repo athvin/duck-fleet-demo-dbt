@@ -46,12 +46,12 @@ def main():
         return fetch_window(sql, start, end, invocation)
 
     stages, transport = client_events(Path("logs/fanout-timing.jsonl"))
-    if not stages or not transport:
-        raise ValueError("the dbt run produced no dispatch or transport observations")
     evidence = {"invocation": invocation, "stages": stages, "transport": transport,
                 "queries": rows("query_history", "accepted_at", QUERY_FIELDS),
                 "pods": rows("compute_history", "requested_at", POD_FIELDS)}
     Path("target/verified-fanout-timing.json").write_text(json.dumps(evidence, indent=2) + "\n")
+    if not stages or not transport:
+        raise ValueError(f"incomplete client capture: {len(stages)} task events, {len(transport)} transport events")
 
 
 if __name__ == "__main__":

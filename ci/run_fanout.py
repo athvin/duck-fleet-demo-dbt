@@ -24,7 +24,7 @@ def main():
     begin = time.monotonic()
     command = [*dbt, "run", "--select", "+tag:fanout", "--threads", "16", "--vars", variables]
     if os.environ.get("DBT_ENGINE_EXPERIMENTAL_DUCKFLEET_CLIENT_TIMING") == "1":
-        command.extend(["--otel-file-name", "fanout-timing.jsonl"])
+        command.extend(["--otel-file-name", "fanout-timing.jsonl", "--show", "taskdispatch"])
     subprocess.run(command, check=True)
     elapsed = round(time.monotonic() - begin, 2)
     artifact = json.loads(Path("target/run_results.json").read_text())
