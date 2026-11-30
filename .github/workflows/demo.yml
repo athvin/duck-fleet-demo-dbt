@@ -54,8 +54,15 @@ jobs:
           PATH="$RUNNER_TEMP:$PATH" "$RUNNER_TEMP/group-python/bin/python" ci/verify_groups.py
       - name: Verify a fresh build and incremental replay with an analyst token
         run: |
+          # The runner has room for one isolated worker. Queue a second isolated
+          # request at admission while allowing independent persistent models to run.
+          kube=(kubectl --context kind-demo-ci -n duckfleet-dev)
+          "${kube[@]}" get pods -l duckfleet-compute=isolated -o json | jq -e '.items | length == 0' >/dev/null
+          used=$("${kube[@]}" get resourcequota duckfleet -o json | jq -er '.status.used["count/pods"] | tonumber')
+          "${kube[@]}" create quota demo-verifier --hard="count/pods=$((used + 1))"
+          "${kube[@]}" wait resourcequota/demo-verifier --for="jsonpath={.status.used.count\\/pods}=$used" --timeout=60s
           source .duckfleet/env
-          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_as_analyst.py --threads 1 --raw-events-cpu 2 --measure-storage
+          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_as_analyst.py --threads 2 --raw-events-cpu 2 --measure-storage
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
