@@ -7,11 +7,15 @@ on:
         description: Run all sixteen isolated shards in a fixed-capacity Kind cluster
         type: boolean
         default: false
+      trace_fanout:
+        description: Measure client dispatch and session timing in the disposable sixteen-shard run
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   demo:
-    if: ${{ !inputs.fanout }}
+    if: ${{ !inputs.fanout && !inputs.trace_fanout }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -81,7 +85,7 @@ jobs:
           if-no-files-found: ignore
 
   fanout:
-    if: ${{ inputs.fanout }}
+    if: ${{ inputs.fanout || inputs.trace_fanout }}
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
@@ -137,15 +141,40 @@ jobs:
           mkdir -p ../target
           "${kube[@]}" get resourcequota duckfleet fanout-worker -o json |
             jq -e '[.items[] | {name:.metadata.name,hard:.status.hard,used:.status.used}] | select(length==2)' > ../target/verified-fanout-quota.json
-      - name: Run and check the published demo command
+      - name: Install the released dbt client
+        if: ${{ !inputs.trace_fanout }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          dest=$(mktemp -d)
+          dest="$RUNNER_TEMP/fanout-bin"
+          mkdir "$dest"
           gh release download duckfleet-v0.1.18 --repo athvin/dbt --dir "$dest" \
             --pattern dbt-linux-x86_64.tar.gz --pattern dbt-linux-x86_64.tar.gz.sha256
           (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar -xzf dbt-linux-x86_64.tar.gz dbt)
+      - name: Verify the diagnostic dbt client
+        if: inputs.trace_fanout
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dest="$RUNNER_TEMP/fanout-bin"
+          mkdir "$dest"
+          gh api repos/athvin/dbt/actions/runs/46441764576 |
+            jq -e 'select(.head_repository.full_name=="athvin/dbt" and .head_sha=="adb72b8b747102bb2fa344cd9a60f7300849c234" and
+              .path==".github/workflows/duckfleet-release.yml" and .event=="workflow_dispatch" and .conclusion=="success") |
+              {head_sha,html_url,path,event}' > target/verified-fanout-client.json
+          gh api repos/athvin/dbt/actions/artifacts/15390908491/zip > "$dest/build.zip"
+          (cd "$dest" && echo '3c4e551bb6cd0bf4cfb0f69456aaa87f51dc0f575f6ebcefc214251b11c8993a  build.zip' | sha256sum --check &&
+            unzip -q build.zip && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 &&
+            tar -xzf dbt-linux-x86_64.tar.gz dbt)
+      - name: Run and check the published demo command
+        env:
+          TRACE_FANOUT: ${{ inputs.trace_fanout }}
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/fanout-bin"
+          if [[ "$TRACE_FANOUT" == true ]]; then
+            export DBT_ENGINE_EXPERIMENTAL_DUCKFLEET_CLIENT_TIMING=1
+          fi
           ./connect
           source .duckfleet/env
           PATH="$dest:$PATH" python3 ci/verify_fanout_kind.py

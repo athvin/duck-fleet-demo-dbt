@@ -25,6 +25,8 @@ def main():
             "DUCKFLEET_SCHEMA": "fanout_ci_" + uuid4().hex,
         }
         subprocess.run(["./fanout"], env=env, check=True)
+        if env.get("DBT_ENGINE_EXPERIMENTAL_DUCKFLEET_CLIENT_TIMING") == "1":
+            subprocess.run(["python3", "ci/fanout_timing.py"], env=env, check=True)
         with Path("target/verified-fanout-placement.txt").open("w") as table:
             subprocess.run(["./placement"], env=env, stdout=table, check=True)
     table = Path("target/verified-fanout-placement.txt").read_text()
