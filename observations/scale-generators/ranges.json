@@ -1,0 +1,269 @@
+{
+  "engine": "2.0.1",
+  "demo": "831813f04cfbc46e63b4f524492a5b29318ad9ac",
+  "client": "duckfleet-v0.1.18",
+  "default_and_explicit_scale_one_identical_sql_and_config": true,
+  "checks": [
+    {
+      "scale": 1,
+      "model": "raw_events",
+      "rows": 30000000,
+      "min_key": 0,
+      "max_key": 29999999,
+      "sum_keys": "449999985000000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "feff4eee7a45a76d3f05dda851c19300532a52501f1a056c983e74d86ea86c8f",
+      "placement": {
+        "cpu": 3,
+        "memory": "8Gi",
+        "disk": "2Gi",
+        "tags": {
+          "team": "demo",
+          "tier": "transform"
+        }
+      }
+    },
+    {
+      "scale": 1,
+      "model": "shop_customers",
+      "rows": 2000,
+      "min_key": 1,
+      "max_key": 2000,
+      "sum_keys": "2001000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "eb38139d748addf888b2e8028ebd81d36b1f83132c0577d400aa8a5c29ebcb6a",
+      "placement": {
+        "tags": {
+          "team": "demo"
+        }
+      }
+    },
+    {
+      "scale": 1,
+      "model": "shop_products",
+      "rows": 500,
+      "min_key": 1,
+      "max_key": 500,
+      "sum_keys": "125250",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "3df3833f327ffd8e7a4b745042e3768be4f13daef024bb9242a57a278ef2da34",
+      "placement": {
+        "tags": {
+          "team": "demo"
+        }
+      }
+    },
+    {
+      "scale": 1,
+      "model": "shop_orders",
+      "rows": 100000,
+      "min_key": 1,
+      "max_key": 100000,
+      "sum_keys": "5000050000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "23b4a5a453b810741dca15cc5be998be9a40466a6e5c16b6bf75f883c7ceb53b",
+      "placement": {
+        "group": "shop_sources",
+        "cpu": 2,
+        "memory": "4Gi",
+        "disk": "2Gi",
+        "tags": {
+          "team": "demo"
+        }
+      }
+    },
+    {
+      "scale": 1,
+      "model": "shop_order_lines",
+      "rows": 400000,
+      "min_key": 1,
+      "max_key": 400000,
+      "sum_keys": "80000200000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "c9e9a1f130565a1aacd207bfc926b0b807705a26e9ecd1845c5d0bd8803e6073",
+      "placement": {
+        "group": "shop_sources",
+        "cpu": 2,
+        "memory": "4Gi",
+        "disk": "2Gi",
+        "tags": {
+          "team": "demo"
+        }
+      }
+    },
+    {
+      "scale": 10,
+      "model": "raw_events",
+      "rows": 300000000,
+      "min_key": 0,
+      "max_key": 299999999,
+      "sum_keys": "44999999850000000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "0180d7e6e2c5fdf1864f20a76090769a11764f90e9baf8d37edd669db9fd8f88",
+      "placement": {
+        "cpu": 4,
+        "memory": "16Gi",
+        "disk": "8Gi",
+        "tags": {
+          "team": "demo",
+          "tier": "transform"
+        }
+      }
+    },
+    {
+      "scale": 10,
+      "model": "shop_customers",
+      "rows": 20000,
+      "min_key": 1,
+      "max_key": 20000,
+      "sum_keys": "200010000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "f9186744f4135b1b18b41dd47ffd061b744c4097898f6005c8525193e2a30eb2",
+      "placement": {
+        "tags": {
+          "team": "demo"
+        }
+      }
+    },
+    {
+      "scale": 10,
+      "model": "shop_products",
+      "rows": 5000,
+      "min_key": 1,
+      "max_key": 5000,
+      "sum_keys": "12502500",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "4a68e405558f361f4f503784594af60cb9ad156ca60db2d1d98c8a0c0e5f5944",
+      "placement": {
+        "tags": {
+          "team": "demo"
+        }
+      }
+    },
+    {
+      "scale": 10,
+      "model": "shop_orders",
+      "rows": 1000000,
+      "min_key": 1,
+      "max_key": 1000000,
+      "sum_keys": "500000500000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "13b850ed2fac3b521e762007460ac2fc82f2809a7ef003c18163680af263df3e",
+      "placement": {
+        "group": "shop_sources",
+        "cpu": 2,
+        "memory": "4Gi",
+        "disk": "2Gi",
+        "tags": {
+          "team": "demo"
+        }
+      }
+    },
+    {
+      "scale": 10,
+      "model": "shop_order_lines",
+      "rows": 4000000,
+      "min_key": 1,
+      "max_key": 4000000,
+      "sum_keys": "8000002000000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "e4453fbe5170d73c8d40ab89bd49bf66c5b3651c7161eb192a06291555bdc182",
+      "placement": {
+        "group": "shop_sources",
+        "cpu": 2,
+        "memory": "4Gi",
+        "disk": "2Gi",
+        "tags": {
+          "team": "demo"
+        }
+      }
+    },
+    {
+      "scale": 100,
+      "model": "raw_events",
+      "rows": 3000000000,
+      "min_key": 0,
+      "max_key": 2999999999,
+      "sum_keys": "4499999998500000000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "97d2e8ce8efea5cdf7c2c2591321e49a12a0eeb0a14e14899546ce8e02bc1c6e",
+      "placement": {
+        "cpu": 12,
+        "memory": "64Gi",
+        "disk": "16Gi",
+        "tags": {
+          "team": "demo",
+          "tier": "transform"
+        }
+      }
+    },
+    {
+      "scale": 100,
+      "model": "shop_customers",
+      "rows": 200000,
+      "min_key": 1,
+      "max_key": 200000,
+      "sum_keys": "20000100000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "e52b78217c6d215aba742c157c6f43478a2d09d9ea1bd264a9abe51bd801e55d",
+      "placement": {
+        "tags": {
+          "team": "demo"
+        }
+      }
+    },
+    {
+      "scale": 100,
+      "model": "shop_products",
+      "rows": 50000,
+      "min_key": 1,
+      "max_key": 50000,
+      "sum_keys": "1250025000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "020a6a9352292e1a5b6f40f4b9492064e7b88069c429b796bcadc7eceaac67cb",
+      "placement": {
+        "tags": {
+          "team": "demo"
+        }
+      }
+    },
+    {
+      "scale": 100,
+      "model": "shop_orders",
+      "rows": 10000000,
+      "min_key": 1,
+      "max_key": 10000000,
+      "sum_keys": "50000005000000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "0fef17c68f855629d569666c01d78c8996088cefafdb63c817806d5b660b891c",
+      "placement": {
+        "group": "shop_sources",
+        "cpu": 2,
+        "memory": "4Gi",
+        "disk": "2Gi",
+        "tags": {
+          "team": "demo"
+        }
+      }
+    },
+    {
+      "scale": 100,
+      "model": "shop_order_lines",
+      "rows": 40000000,
+      "min_key": 1,
+      "max_key": 40000000,
+      "sum_keys": "800000020000000",
+      "invalid_reference_ranges": 0,
+      "compiled_sha256": "330f2f05fcbe44bf3d21bcb930346c01089fbf63ae00d7ee3f64bb99f2dec032",
+      "placement": {
+        "group": "shop_sources",
+        "cpu": 2,
+        "memory": "4Gi",
+        "disk": "2Gi",
+        "tags": {
+          "team": "demo"
+        }
+      }
+    }
+  ]
+}
