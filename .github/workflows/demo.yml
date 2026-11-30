@@ -113,6 +113,23 @@ jobs:
           "${kube[@]}" patch configmap duckfleet-isolated-pod --type merge --patch-file "$RUNNER_TEMP/fanout-worker.json"
           "${kube[@]}" set env deployment/server DUCKFLEET_ISOLATED_QUOTA_WAIT_SECONDS=420 DUCKFLEET_ISOLATED_READY_SECONDS=600
           "${kube[@]}" rollout status deployment/server --timeout=180s
+          # The test host has room for one shard. Let namespace admission queue
+          # the others before the fixed-node scheduler has to refuse them.
+          for _ in {1..60}; do
+            if "${kube[@]}" get pods -o json | jq -e 'all(.items[]; .metadata.deletionTimestamp == null)' >/dev/null; then break; fi
+            sleep 1
+          done
+          "${kube[@]}" get pods -o json | jq -e 'all(.items[]; .metadata.deletionTimestamp == null)' >/dev/null
+          used=$("${kube[@]}" get resourcequota duckfleet -o json | jq -er '.status.used["requests.cpu"]')
+          ceiling=$(jq -ner --arg used "$used" '
+            def millicpu: if test("^[0-9]+m$") then rtrimstr("m")|tonumber
+              elif test("^[0-9]+$") then tonumber*1000 else error("unexpected CPU quantity") end;
+            (($used | millicpu) + 3000 | tostring) + "m"')
+          "${kube[@]}" create quota fanout-worker --hard="requests.cpu=$ceiling"
+          "${kube[@]}" wait resourcequota/fanout-worker --for="jsonpath={.status.used.requests\\.cpu}=$used" --timeout=60s
+          mkdir -p ../target
+          "${kube[@]}" get resourcequota duckfleet fanout-worker -o json |
+            jq -e '[.items[] | {name:.metadata.name,hard:.status.hard,used:.status.used}] | select(length==2)' > ../target/verified-fanout-quota.json
       - name: Run and check the published demo command
         env:
           GH_TOKEN: ${{ github.token }}
@@ -134,6 +151,7 @@ jobs:
           path: |
             target/verified-fanout*.json
             target/verified-fanout-placement.txt
+            target/run_results.json
           if-no-files-found: warn
       - name: Remove the disposable cluster
         if: always()
