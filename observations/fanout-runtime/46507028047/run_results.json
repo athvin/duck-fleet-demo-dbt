@@ -1,0 +1,298 @@
+{
+  "metadata": {
+    "invocation_id": "01a22e2c-b239-7786-8ca6-c5e4ebf73c44",
+    "dbt_version": "2.0.11",
+    "generated_at": "2026-11-30T20:43:16.691134215Z"
+  },
+  "results": [
+    {
+      "unique_id": "model.duckfleet_demo.raw_events",
+      "status": "success",
+      "execution_time": 18.356953315,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:36:53.914878706Z",
+          "completed_at": "2026-11-30T20:37:12.271832021Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:36:53.914878706Z",
+          "completed_at": "2026-11-30T20:37:12.271832021Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_01",
+      "status": "success",
+      "execution_time": 223.197274507,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.275183530Z",
+          "completed_at": "2026-11-30T20:40:55.472458037Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.275183530Z",
+          "completed_at": "2026-11-30T20:40:55.472458037Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_02",
+      "status": "success",
+      "execution_time": 314.415523896,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.275300356Z",
+          "completed_at": "2026-11-30T20:42:26.690824252Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.275300356Z",
+          "completed_at": "2026-11-30T20:42:26.690824252Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_03",
+      "status": "success",
+      "execution_time": 246.599920819,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.274695190Z",
+          "completed_at": "2026-11-30T20:41:18.874616009Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.274695190Z",
+          "completed_at": "2026-11-30T20:41:18.874616009Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_04",
+      "status": "success",
+      "execution_time": 156.498964077,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.275216947Z",
+          "completed_at": "2026-11-30T20:39:48.774181024Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.275216947Z",
+          "completed_at": "2026-11-30T20:39:48.774181024Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_05",
+      "status": "success",
+      "execution_time": 201.462139073,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.275276283Z",
+          "completed_at": "2026-11-30T20:40:33.737415356Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.275276283Z",
+          "completed_at": "2026-11-30T20:40:33.737415356Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_06",
+      "status": "success",
+      "execution_time": 22.36610421,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.279002638Z",
+          "completed_at": "2026-11-30T20:37:34.645106848Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.279002638Z",
+          "completed_at": "2026-11-30T20:37:34.645106848Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_07",
+      "status": "success",
+      "execution_time": 89.299769953,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.276366509Z",
+          "completed_at": "2026-11-30T20:38:41.576136462Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.276366509Z",
+          "completed_at": "2026-11-30T20:38:41.576136462Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_08",
+      "status": "success",
+      "execution_time": 360.005696438,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.274750080Z",
+          "completed_at": "2026-11-30T20:43:12.280446518Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.274750080Z",
+          "completed_at": "2026-11-30T20:43:12.280446518Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_09",
+      "status": "success",
+      "execution_time": 134.573310247,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.273269278Z",
+          "completed_at": "2026-11-30T20:39:26.846579525Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.273269278Z",
+          "completed_at": "2026-11-30T20:39:26.846579525Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_10",
+      "status": "success",
+      "execution_time": 44.363606799,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.278997854Z",
+          "completed_at": "2026-11-30T20:37:56.642604653Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.278997854Z",
+          "completed_at": "2026-11-30T20:37:56.642604653Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_11",
+      "status": "success",
+      "execution_time": 336.285622998,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.293205664Z",
+          "completed_at": "2026-11-30T20:42:48.578828662Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.293205664Z",
+          "completed_at": "2026-11-30T20:42:48.578828662Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_12",
+      "status": "success",
+      "execution_time": 179.706270217,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.275144699Z",
+          "completed_at": "2026-11-30T20:40:11.981414916Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.275144699Z",
+          "completed_at": "2026-11-30T20:40:11.981414916Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_13",
+      "status": "success",
+      "execution_time": 67.211111483,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.278992366Z",
+          "completed_at": "2026-11-30T20:38:19.490103849Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.278992366Z",
+          "completed_at": "2026-11-30T20:38:19.490103849Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_14",
+      "status": "success",
+      "execution_time": 112.106847466,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.275248431Z",
+          "completed_at": "2026-11-30T20:39:04.382095897Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.275248431Z",
+          "completed_at": "2026-11-30T20:39:04.382095897Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_15",
+      "status": "success",
+      "execution_time": 268.106108038,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.278475263Z",
+          "completed_at": "2026-11-30T20:41:40.384583301Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.278475263Z",
+          "completed_at": "2026-11-30T20:41:40.384583301Z"
+        }
+      ]
+    },
+    {
+      "unique_id": "model.duckfleet_demo.fan_16",
+      "status": "success",
+      "execution_time": 291.875465243,
+      "timing": [
+        {
+          "name": "compile",
+          "started_at": "2026-11-30T20:37:12.276259918Z",
+          "completed_at": "2026-11-30T20:42:04.151725161Z"
+        },
+        {
+          "name": "execute",
+          "started_at": "2026-11-30T20:37:12.276259918Z",
+          "completed_at": "2026-11-30T20:42:04.151725161Z"
+        }
+      ]
+    }
+  ]
+}

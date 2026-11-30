@@ -1,0 +1,28 @@
+[
+  {
+    "name": "duckfleet",
+    "hard": {
+      "count/pods": "24",
+      "limits.cpu": "48",
+      "limits.memory": "272Gi",
+      "requests.cpu": "40",
+      "requests.memory": "256Gi"
+    },
+    "used": {
+      "count/pods": "6",
+      "limits.cpu": "3500m",
+      "limits.memory": "3328Mi",
+      "requests.cpu": "200m",
+      "requests.memory": "2560Mi"
+    }
+  },
+  {
+    "name": "fanout-worker",
+    "hard": {
+      "requests.cpu": "3200m"
+    },
+    "used": {
+      "requests.cpu": "200m"
+    }
+  }
+]

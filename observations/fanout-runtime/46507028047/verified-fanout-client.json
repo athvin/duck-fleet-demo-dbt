@@ -1,0 +1,6 @@
+{
+  "head_sha": "adb72b8b747102bb2fa344cd9a60f7300849c234",
+  "html_url": "https://github.com/athvin/dbt/actions/runs/46441764576",
+  "path": ".github/workflows/duckfleet-release.yml",
+  "event": "workflow_dispatch"
+}

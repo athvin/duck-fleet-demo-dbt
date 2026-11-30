@@ -1,0 +1,11 @@
+{
+  "workflow": "https://github.com/athvin/duck-fleet-demo-dbt/actions/runs/46507028047",
+  "source_file_sha256": {
+    "verified-fanout.json": "6fcb76950a576fb4f78aaf09c9cefac653b7513b1da8016d1b5b15e7c0aa67b5",
+    "run_results.json": "411387944ee7866c49b02308dc0d86113ff9f4f01888d677065e96ec6dfa8007",
+    "verified-fanout-timing.json": "4429b7c4e93a8229fabe5425a0c611a14ac2e4f0473445ef9da024bb47e895e0",
+    "verified-fanout-teardown.json": "3d4ea892667cec3f1800814e807091e0c20198a2121e1d9728ee8d0c25a49006",
+    "verified-fanout-client.json": "bc086fc13bac50d8cd771e8eb77aa84c30bb2c42f474567ab5be1afee24361b2",
+    "verified-fanout-quota.json": "210cba18c4d34402aee6bd44635b86ed176fc96355404a3fd4f9333abe0f05ba"
+  }
+}
