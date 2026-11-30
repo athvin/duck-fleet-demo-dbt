@@ -26,6 +26,9 @@ NA = "n/a"
 
 
 def instant(value):
+    # dbt emits RFC 3339 nanoseconds. Python 3.10 accepts microsecond precision.
+    value = re.sub(r"(?<=:\d\d)\.(\d+)(?=Z$|[+-]\d\d:\d\d$|$)",
+                   lambda m: "." + m[1][:6].ljust(6, "0"), value)
     return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
