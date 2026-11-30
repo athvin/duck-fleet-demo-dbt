@@ -1,0 +1,192 @@
+{
+  "dbt_sha256": {
+    "ABBA": "8e31974b14c9b356f57ee93dac382c456215f09c524c280065473c0c965f5683",
+    "BAAB": "8e31974b14c9b356f57ee93dac382c456215f09c524c280065473c0c965f5683"
+  },
+  "observations": [
+    {
+      "order": "ABBA",
+      "arm": "A",
+      "position": 1,
+      "verifier_s": 286.11,
+      "fresh_s": 206.20433774100002,
+      "incremental_s": 28.508641040999997
+    },
+    {
+      "order": "ABBA",
+      "arm": "B",
+      "position": 2,
+      "verifier_s": 282.42,
+      "fresh_s": 204.88343078999998,
+      "incremental_s": 28.676389424
+    },
+    {
+      "order": "ABBA",
+      "arm": "B",
+      "position": 3,
+      "verifier_s": 283.6,
+      "fresh_s": 202.21765156499998,
+      "incremental_s": 28.197390882999997
+    },
+    {
+      "order": "ABBA",
+      "arm": "A",
+      "position": 4,
+      "verifier_s": 288.45,
+      "fresh_s": 212.10687965300005,
+      "incremental_s": 27.485294929
+    },
+    {
+      "order": "BAAB",
+      "arm": "B",
+      "position": 1,
+      "verifier_s": 198.65,
+      "fresh_s": 144.39779077299997,
+      "incremental_s": 20.89532558
+    },
+    {
+      "order": "BAAB",
+      "arm": "A",
+      "position": 2,
+      "verifier_s": 201.16,
+      "fresh_s": 143.639344263,
+      "incremental_s": 21.181387627
+    },
+    {
+      "order": "BAAB",
+      "arm": "A",
+      "position": 3,
+      "verifier_s": 202.85,
+      "fresh_s": 144.429026627,
+      "incremental_s": 21.743622664
+    },
+    {
+      "order": "BAAB",
+      "arm": "B",
+      "position": 4,
+      "verifier_s": 204.04,
+      "fresh_s": 150.083674028,
+      "incremental_s": 20.636693233000003
+    }
+  ],
+  "pairs": [
+    {
+      "order": "ABBA",
+      "sequence": "AB",
+      "ratio": {
+        "fresh_s": 0.9935941844605658,
+        "incremental_s": 1.0058841241418262,
+        "verifier_s": 0.9871028625353885
+      },
+      "A": {
+        "order": "ABBA",
+        "arm": "A",
+        "position": 1,
+        "verifier_s": 286.11,
+        "fresh_s": 206.20433774100002,
+        "incremental_s": 28.508641040999997
+      },
+      "B": {
+        "order": "ABBA",
+        "arm": "B",
+        "position": 2,
+        "verifier_s": 282.42,
+        "fresh_s": 204.88343078999998,
+        "incremental_s": 28.676389424
+      }
+    },
+    {
+      "order": "ABBA",
+      "sequence": "BA",
+      "ratio": {
+        "fresh_s": 0.953376203053015,
+        "incremental_s": 1.0259082522432261,
+        "verifier_s": 0.983185994106431
+      },
+      "A": {
+        "order": "ABBA",
+        "arm": "A",
+        "position": 4,
+        "verifier_s": 288.45,
+        "fresh_s": 212.10687965300005,
+        "incremental_s": 27.485294929
+      },
+      "B": {
+        "order": "ABBA",
+        "arm": "B",
+        "position": 3,
+        "verifier_s": 283.6,
+        "fresh_s": 202.21765156499998,
+        "incremental_s": 28.197390882999997
+      }
+    },
+    {
+      "order": "BAAB",
+      "sequence": "BA",
+      "ratio": {
+        "fresh_s": 1.0052802142330257,
+        "incremental_s": 0.9864946503016,
+        "verifier_s": 0.9875223702525353
+      },
+      "A": {
+        "order": "BAAB",
+        "arm": "A",
+        "position": 2,
+        "verifier_s": 201.16,
+        "fresh_s": 143.639344263,
+        "incremental_s": 21.181387627
+      },
+      "B": {
+        "order": "BAAB",
+        "arm": "B",
+        "position": 1,
+        "verifier_s": 198.65,
+        "fresh_s": 144.39779077299997,
+        "incremental_s": 20.89532558
+      }
+    },
+    {
+      "order": "BAAB",
+      "sequence": "AB",
+      "ratio": {
+        "fresh_s": 1.0391517379370254,
+        "incremental_s": 0.9490917659809883,
+        "verifier_s": 1.0058664037466107
+      },
+      "A": {
+        "order": "BAAB",
+        "arm": "A",
+        "position": 3,
+        "verifier_s": 202.85,
+        "fresh_s": 144.429026627,
+        "incremental_s": 21.743622664
+      },
+      "B": {
+        "order": "BAAB",
+        "arm": "B",
+        "position": 4,
+        "verifier_s": 204.04,
+        "fresh_s": 150.083674028,
+        "incremental_s": 20.636693233000003
+      }
+    }
+  ],
+  "geometric_mean_B_over_A": {
+    "ABBA": {
+      "fresh_s": 0.9732774789116263,
+      "incremental_s": 1.015846850542713,
+      "verifier_s": 0.9851424816680883
+    },
+    "BAAB": {
+      "fresh_s": 1.0220756731935037,
+      "incremental_s": 0.9676124998084424,
+      "verifier_s": 0.996652183655485
+    },
+    "pooled": {
+      "fresh_s": 0.9973781802619689,
+      "incremental_s": 0.9914363875086327,
+      "verifier_s": 0.9908806212487374
+    }
+  },
+  "all_fresh_means_within_registered_margin": true
+}
