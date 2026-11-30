@@ -17,7 +17,7 @@ concurrency:
 jobs:
   demo:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.DUCKFLEET_DEMO_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: ${{ (startsWith(inputs.trial, 'scale-') || inputs.trial == 'fanout') && 120 || inputs.trial == 'contract' && 50 || 18 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
