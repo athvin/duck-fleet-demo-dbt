@@ -173,7 +173,12 @@ dispatched on main before a release. Configure the repository secret
 `DUCKFLEET_DEMO_ANALYST_TOKEN` with a named credential carrying the demo policy.
 Renew it before expiration. The workflow uses the public demo HTTPS endpoint
 by default. Set the repository variable `DUCKFLEET_DEMO_URL` to verify another
-EKS endpoint reachable by the runner.
+EKS endpoint reachable by the runner. The nightly run uses the default 30-million-row
+check. On manual dispatch, choose `contract` for freshness and serving contracts,
+`scale-1`, `scale-10`, or `scale-100` for storage and runtime measurements at
+30 million, 300 million, or 3 billion events, or `fanout` to verify 16 isolated
+models and their teardown. Download the job’s `eks-demo-verification` artifact
+for the selected run.
 
 ## Run it
 
