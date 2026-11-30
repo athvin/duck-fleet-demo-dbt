@@ -2,10 +2,16 @@ name: Verify the demo on Kubernetes
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      fanout:
+        description: Run all sixteen isolated shards in a fixed-capacity Kind cluster
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   demo:
+    if: ${{ !inputs.fanout }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -66,3 +72,69 @@ jobs:
             target/run_results.json
             target/verify/*/verification.json
           if-no-files-found: ignore
+
+  fanout:
+    if: ${{ inputs.fanout }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      DUCKFLEET_KIND_CLUSTER: demo-fanout
+      DUCKFLEET_KUBE_CONTEXT: kind-demo-fanout
+      DUCKFLEET_NAMESPACE: duckfleet-dev
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: athvin/duck-fleet
+          ref: 8f62e0b1641d53178560f786d4c7295a75cf8039
+          path: platform
+          persist-credentials: false
+      - name: Start one compatible isolated worker host
+        working-directory: platform
+        env:
+          DUCKFLEET_KEEP_CLUSTER: 'true'
+          DUCKFLEET_K8S_PART: setup
+        run: |
+          set -euo pipefail
+          cp ../ci/fanout-kind.yaml infra/kind/cluster.yaml
+          bash scripts/ci/install-infra-tools.sh
+          bash scripts/ci/install-kind.sh
+          make test-k8s
+          kube=(kubectl --context kind-demo-fanout -n duckfleet-dev)
+          "${kube[@]}" get nodes -l trial.duckfleet.dev/fanout=true -o json |
+            jq -e '(.items|length)==1 and (.items[0].spec.taints | any(.key=="trial.duckfleet.dev/fanout" and .effect=="NoSchedule"))' >/dev/null
+          "${kube[@]}" get configmap duckfleet-isolated-pod -o json |
+            jq -ec '.data["pod.json"] | fromjson |
+              .spec.nodeSelector["trial.duckfleet.dev/fanout"]="true" |
+              .spec.tolerations += [{key:"trial.duckfleet.dev/fanout",value:"true",effect:"NoSchedule"}] |
+              {data:{"pod.json":tojson}}' > "$RUNNER_TEMP/fanout-worker.json"
+          "${kube[@]}" patch configmap duckfleet-isolated-pod --type merge --patch-file "$RUNNER_TEMP/fanout-worker.json"
+          "${kube[@]}" set env deployment/server DUCKFLEET_ISOLATED_QUOTA_WAIT_SECONDS=420 DUCKFLEET_ISOLATED_READY_SECONDS=600
+          "${kube[@]}" rollout status deployment/server --timeout=180s
+      - name: Run and check the published demo command
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest=$(mktemp -d)
+          gh release download duckfleet-v0.1.18 --repo athvin/dbt --dir "$dest" \
+            --pattern dbt-linux-x86_64.tar.gz --pattern dbt-linux-x86_64.tar.gz.sha256
+          (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar -xzf dbt-linux-x86_64.tar.gz dbt)
+          ./connect
+          source .duckfleet/env
+          PATH="$dest:$PATH" python3 ci/verify_fanout_kind.py
+          kubectl --context kind-demo-fanout -n duckfleet-dev get pods -l duckfleet-compute=isolated -o json |
+            jq -e '{remaining_isolated_pods:(.items|length)} | select(.remaining_isolated_pods==0)' > target/verified-fanout-teardown.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: demo-fanout
+          path: |
+            target/verified-fanout*.json
+            target/verified-fanout-placement.txt
+          if-no-files-found: warn
+      - name: Remove the disposable cluster
+        if: always()
+        run: kind delete cluster --name demo-fanout
