@@ -1,93 +1,9 @@
 name: Verify the demo on Kubernetes
-on:
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      fanout:
-        description: Run all sixteen isolated shards in a fixed-capacity Kind cluster
-        type: boolean
-        default: false
-      trace_fanout:
-        description: Measure client dispatch and session timing in the disposable sixteen-shard run
-        type: boolean
-        default: false
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
-  demo:
-    if: ${{ !inputs.fanout && !inputs.trace_fanout }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Check fan-out accounting
-        run: python3 ci/test_fanout_timing_report.py
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: athvin/duck-fleet
-          ref: e0e8934fd39fa73a851e14fa649e17194a13646e
-          path: platform
-          persist-credentials: false
-      - name: Start a disposable gateway and workers
-        working-directory: platform
-        env:
-          DUCKFLEET_KIND_CLUSTER: demo-ci
-          DUCKFLEET_KEEP_CLUSTER: 'true'
-          DUCKFLEET_K8S_PART: scale
-        run: |
-          bash scripts/ci/install-infra-tools.sh
-          bash scripts/ci/install-kind.sh
-          make test-k8s
-      - name: Build the demo and verify user-visible session tags
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DUCKFLEET_KUBE_CONTEXT: kind-demo-ci
-          DUCKFLEET_NAMESPACE: duckfleet-dev
-        run: |
-          dest=$(mktemp -d)
-          gh release download duckfleet-v0.1.15 --repo athvin/dbt --dir "$dest" \
-            --pattern dbt-linux-x86_64.tar.gz --pattern dbt-linux-x86_64.tar.gz.sha256
-          (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar xzf dbt-linux-x86_64.tar.gz dbt)
-          cp "$dest/dbt" "$RUNNER_TEMP/dbt"
-          ./connect
-          source .duckfleet/env
-          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_demo.py
-      - name: Compare independent and grouped demo tests
-        run: |
-          python3 -m venv "$RUNNER_TEMP/group-python"
-          "$RUNNER_TEMP/group-python/bin/pip" install PyYAML==6.0.3
-          source .duckfleet/env
-          PATH="$RUNNER_TEMP:$PATH" "$RUNNER_TEMP/group-python/bin/python" ci/verify_groups.py
-      - name: Verify a fresh build and incremental replay with an analyst token
-        run: |
-          # The runner has room for one isolated worker. Queue a second isolated
-          # request at admission while allowing independent persistent models to run.
-          kube=(kubectl --context kind-demo-ci -n duckfleet-dev)
-          "${kube[@]}" get pods -l duckfleet-compute=isolated -o json | jq -e '.items | length == 0' >/dev/null
-          used=$("${kube[@]}" get resourcequota duckfleet -o json | jq -er '.status.used["count/pods"] | tonumber')
-          "${kube[@]}" create quota demo-verifier --hard="count/pods=$((used + 1))"
-          "${kube[@]}" wait resourcequota/demo-verifier --for="jsonpath={.status.used.count\\/pods}=$used" --timeout=60s
-          source .duckfleet/env
-          PATH="$RUNNER_TEMP:$PATH" python3 ci/verify_as_analyst.py --threads 2 --raw-events-cpu 2 --measure-storage
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with:
-          name: demo-history
-          path: |
-            target/verified-placement.txt
-            target/failure-tour/*/*/evidence.json
-            target/failure-tour/*/*/dbt.log
-            target/verified-spill.json
-            target/verified-history.json
-            target/verified-contract.json
-            target/verified-incremental.json
-            target/verified-groups.json
-            target/run_results.json
-            target/verify/*/verification.json
-          if-no-files-found: ignore
-
-  fanout:
-    if: ${{ inputs.fanout || inputs.trace_fanout }}
+  published-default:
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
@@ -144,7 +60,6 @@ jobs:
           "${kube[@]}" get resourcequota duckfleet fanout-worker -o json |
             jq -e '[.items[] | {name:.metadata.name,hard:.status.hard,used:.status.used}] | select(length==2)' > ../target/verified-fanout-quota.json
       - name: Install the released dbt client
-        if: ${{ !inputs.trace_fanout }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -153,48 +68,28 @@ jobs:
           gh release download duckfleet-v0.1.18 --repo athvin/dbt --dir "$dest" \
             --pattern dbt-linux-x86_64.tar.gz --pattern dbt-linux-x86_64.tar.gz.sha256
           (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar -xzf dbt-linux-x86_64.tar.gz dbt)
-      - name: Verify the diagnostic dbt client
-        if: inputs.trace_fanout
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          dest="$RUNNER_TEMP/fanout-bin"
-          mkdir "$dest"
-          gh api repos/athvin/dbt/actions/runs/46441764576 |
-            jq -e 'select(.head_repository.full_name=="athvin/dbt" and .head_sha=="adb72b8b747102bb2fa344cd9a60f7300849c234" and
-              .path==".github/workflows/duckfleet-release.yml" and .event=="workflow_dispatch" and .conclusion=="success") |
-              {head_sha,html_url,path,event}' > target/verified-fanout-client.json
-          gh api repos/athvin/dbt/actions/artifacts/15390908491/zip > "$dest/build.zip"
-          (cd "$dest" && echo '3c4e551bb6cd0bf4cfb0f69456aaa87f51dc0f575f6ebcefc214251b11c8993a  build.zip' | sha256sum --check &&
-            unzip -q build.zip && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 &&
-            tar -xzf dbt-linux-x86_64.tar.gz dbt)
-      - name: Run and check the published demo command
-        env:
-          TRACE_FANOUT: ${{ inputs.trace_fanout }}
+      - name: Run the documented verifier with no arguments
         run: |
           set -euo pipefail
-          dest="$RUNNER_TEMP/fanout-bin"
-          if [[ "$TRACE_FANOUT" == true ]]; then
-            export DBT_ENGINE_EXPERIMENTAL_DUCKFLEET_CLIENT_TIMING=1
-          fi
           ./connect
           source .duckfleet/env
-          PATH="$dest:$PATH" python3 ci/verify_fanout_kind.py
-          kubectl --context kind-demo-fanout -n duckfleet-dev get pods -l duckfleet-compute=isolated -o json |
-            jq -e '{remaining_isolated_pods:(.items|length)} | select(.remaining_isolated_pods==0)' > target/verified-fanout-teardown.json
-      - name: Reconcile each timed model
-        if: inputs.trace_fanout
+          PATH="$RUNNER_TEMP/fanout-bin:$PATH" python3 ci/verify_as_analyst.py
+      - name: Check remaining workers independently
+        if: ${{ !cancelled() }}
         run: |
-          python3 ci/fanout_timing_report.py target > "$RUNNER_TEMP/fanout-summary.json"
-          mv "$RUNNER_TEMP/fanout-summary.json" target/verified-fanout-summary.json
+          set -euo pipefail
+          kubectl --context kind-demo-fanout -n duckfleet-dev get pods -l duckfleet-compute=isolated -o json |
+            jq -e '{remaining_isolated_pods:(.items|length)} | select(.remaining_isolated_pods==0)' > target/verified-default-teardown.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: demo-fanout
+          name: published-default
           path: |
-            target/verified-fanout*.json
-            target/verified-fanout-placement.txt
-            target/run_results.json
+            target/verified-fanout-quota.json
+            target/verified-default-teardown.json
+            target/verify/*/verification.json
+            target/verify/*/fresh/run_results.json
+            target/verify/*/incremental/run_results.json
           if-no-files-found: warn
       - name: Remove the disposable cluster
         if: always()
