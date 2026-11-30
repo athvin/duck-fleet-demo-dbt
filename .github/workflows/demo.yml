@@ -180,6 +180,9 @@ jobs:
           PATH="$dest:$PATH" python3 ci/verify_fanout_kind.py
           kubectl --context kind-demo-fanout -n duckfleet-dev get pods -l duckfleet-compute=isolated -o json |
             jq -e '{remaining_isolated_pods:(.items|length)} | select(.remaining_isolated_pods==0)' > target/verified-fanout-teardown.json
+      - name: Reconcile each timed model
+        if: inputs.trace_fanout
+        run: python3 ci/fanout_timing_report.py target > target/verified-fanout-summary.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
