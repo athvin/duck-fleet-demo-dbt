@@ -114,7 +114,10 @@ declared type of `lifetime_value` from `decimal(38,2)` to `date` and run
 `dbt build --select top_customers`. dbt names the column and reports the type
 mismatch. Restore the declared decimal type to build the serving table.
 
-After building the demo, run `./ci/verify_contract.py` to check the fresh source,
+From a fresh clone, run `./ci/verify_contract.py --fresh-build` with the endpoint and
+analyst token to build and remove a dedicated schema. The manual EKS workflow runs
+the same command when you select `contract`. After building the demo yourself,
+run `./ci/verify_contract.py` to check the fresh source,
 the exported catalog and the serving contract. It also checks the 48-hour freshness
 error threshold by shifting the source timestamp back 72 hours in a temporary
 project. The results go to `target/verified-contract.json`.

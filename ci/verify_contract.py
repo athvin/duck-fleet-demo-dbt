@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify generated-source freshness, the serving contract and the exported docs."""
+import argparse
 from datetime import datetime, timedelta
 import json
 import os
@@ -7,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from uuid import uuid4
 
 
 def verify(env):
@@ -69,5 +71,24 @@ def verify(env):
     print(json.dumps(report), flush=True)
 
 
+def build_and_verify(env):
+    schema = "demo_verify_" + uuid4().hex
+    env = {**env, "DUCKFLEET_SCHEMA": schema}
+    dbt = ["dbt", "--profiles-dir", "."]
+    subprocess.run([*dbt, "deps"], env=env, check=True)
+    try:
+        subprocess.run([*dbt, "build", "--threads", "1"], env=env, check=True)
+        verify(env)
+    finally:
+        subprocess.run([*dbt, "run-operation", "cleanup_verification", "--args",
+                        json.dumps({"schema": schema})], env=env, check=True)
+
+
 if __name__ == "__main__":
-    verify(os.environ.copy())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fresh-build", action="store_true",
+                        help="build and remove a dedicated verification schema")
+    if parser.parse_args().fresh_build:
+        build_and_verify(os.environ.copy())
+    else:
+        verify(os.environ.copy())

@@ -1,6 +1,12 @@
 name: Verify the demo on EKS
 on:
   workflow_dispatch:
+    inputs:
+      trial:
+        description: Choose the checks to run on the public EKS demo
+        type: choice
+        options: [default, contract]
+        default: default
   schedule:
     - cron: '19 9 * * *'
 permissions:
@@ -12,7 +18,7 @@ jobs:
   demo:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: ${{ inputs.trial == 'contract' && 50 || 18 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -28,13 +34,22 @@ jobs:
           (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar xzf dbt-linux-x86_64.tar.gz dbt)
           echo "$dest" >> "$GITHUB_PATH"
       - name: Verify the default 30-million-row demo on EKS
+        if: inputs.trial != 'contract'
         env:
           DUCKFLEET_URL: ${{ vars.DUCKFLEET_DEMO_URL || 'https://duckfleet-demo.dupezero.com' }}
           DUCKFLEET_TOKEN: ${{ secrets.DUCKFLEET_DEMO_ANALYST_TOKEN }}
         run: ./verify
+      - name: Verify source freshness, docs and the serving contract on EKS
+        if: inputs.trial == 'contract'
+        env:
+          DUCKFLEET_URL: ${{ vars.DUCKFLEET_DEMO_URL || 'https://duckfleet-demo.dupezero.com' }}
+          DUCKFLEET_TOKEN: ${{ secrets.DUCKFLEET_DEMO_ANALYST_TOKEN }}
+        run: ./ci/verify_contract.py --fresh-build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: eks-demo-verification
-          path: target/verify/*/verification.json
+          path: |
+            target/verify/*/verification.json
+            target/verified-contract.json
           if-no-files-found: warn
