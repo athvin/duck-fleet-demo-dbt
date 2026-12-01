@@ -38,6 +38,11 @@ jobs:
           bash scripts/ci/install-infra-tools.sh
           bash scripts/ci/install-kind.sh
           make test-k8s
+          # Concurrent models share one isolated slot during analyst verification.
+          # Use the same bounded admission and readiness waits as the fan-out fixture.
+          kube=(kubectl --context kind-demo-ci -n duckfleet-dev)
+          "${kube[@]}" set env deployment/server DUCKFLEET_ISOLATED_QUOTA_WAIT_SECONDS=420 DUCKFLEET_ISOLATED_READY_SECONDS=600
+          "${kube[@]}" rollout status deployment/server --timeout=180s
       - name: Build the demo and verify user-visible session tags
         env:
           GH_TOKEN: ${{ github.token }}

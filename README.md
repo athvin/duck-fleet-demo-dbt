@@ -392,11 +392,27 @@ provisioned this way:
    DUCKFLEET_CLUSTER=<cluster> DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
    DUCKFLEET_NAMESPACE=duckfleet-demo bash scripts/aws/apply-boundary.sh
    ```
-3. **Release.** Put the published image digests in `artifacts/aws/values.json`
+3. **Release.** Set `DEMO_CLUSTER` to the EKS cluster name and `DEMO_CONTEXT` to
+   its cluster-admin kubeconfig context. Put the published image digests in `artifacts/aws/values.json`
    (`bash scripts/ops.sh aws-image-values` writes it from the ECR image indexes).
-   Add `"lakePrefix": "duckfleet-demo/lake"`, then run:
+   Add `"lakePrefix": "duckfleet-demo/lake"`.
+
+   If this is an existing release and the platform schema version will change,
+   schedule a maintenance window. Stop any separately managed direct workers,
+   then stop the demo gateways and workers. Wait for this command to succeed.
+   PostgreSQL stays available for the migration.
+   [Platform upgrade procedure](https://github.com/athvin/duck-fleet/blob/main/infra/README.md#platform-schema-and-maintenance)
+
    ```sh
-   DUCKFLEET_CLUSTER=<cluster> DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
+   DUCKFLEET_KUBE_CONTEXT="$DEMO_CONTEXT" DUCKFLEET_NAMESPACE=duckfleet-demo \
+     bash scripts/stop-compute.sh kube
+   ```
+
+   For every release, run the deployment helper. It applies the chart and
+   waits for migration and rollout.
+
+   ```sh
+   DUCKFLEET_CLUSTER="$DEMO_CLUSTER" DUCKFLEET_KUBE_CONTEXT="$DEMO_CONTEXT" \
    DUCKFLEET_NAMESPACE=duckfleet-demo bash scripts/aws/deploy.sh
    ```
 4. **Expose the HTTPS endpoint.** Request an ACM certificate for the hostname
