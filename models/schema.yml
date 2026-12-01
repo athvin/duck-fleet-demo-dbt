@@ -1,5 +1,27 @@
 version: 2
 models:
+  - name: raw_events
+    columns:
+      - name: event_id
+        data_tests:
+          - unique:
+              name: raw_event_ids_are_unique
+              config:
+                meta:
+                  platform:
+                    cpu: "{{ {1: 2, 10: 4, 100: 16}[var('demo_scale', 1) | int] }}"
+                    memory: "{{ {1: '4Gi', 10: '24Gi', 100: '192Gi'}[var('demo_scale', 1) | int] }}"
+                    disk: "{{ {1: '2Gi', 10: '12Gi', 100: '32Gi'}[var('demo_scale', 1) | int] }}"
+                    tags: {team: demo}
+  - name: fact_events
+    description: Order events loaded up to the exclusive event_cutoff.
+    columns:
+      - name: event_id
+        data_tests:
+          - unique:
+              config:
+                meta:
+                  platform: "{{ {'tags': {'team': 'demo'}} if var('demo_scale', 1) == 1 else {'cpu': 2, 'memory': '8Gi', 'disk': '8Gi', 'tags': {'team': 'demo'}} }}"
   - name: stg_customers
     columns:
       - name: customer_id
@@ -30,6 +52,28 @@ models:
       - name: day
         data_tests: [not_null]
   - name: top_customers
+    description: The ten customers with the highest lifetime revenue.
+    config:
+      materialized: table
+      contract: {enforced: true}
     columns:
       - name: customer_id
+        data_type: bigint
+        constraints: [{type: not_null}]
         data_tests: [unique]
+      - {name: name, data_type: varchar}
+      - {name: region, data_type: varchar}
+      - {name: lifetime_value, data_type: 'decimal(38,2)'}
+
+sources:
+  - name: generated
+    description: Data generated in this demo's target schema.
+    schema: "{{ target.schema }}"
+    tables:
+      - name: raw_events
+        description: Event data from the last successful raw_events build.
+        config:
+          loaded_at_field: loaded_at
+          freshness:
+            warn_after: {count: 24, period: hour}
+            error_after: {count: 48, period: hour}

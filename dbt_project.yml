@@ -8,6 +8,10 @@ seed-paths: [seeds]
 # placement does not depend on query comments.
 query-comment: null
 
+vars:
+  duckfleet_compute_groups:
+    shop_sources: {cpu: 2, memory: 4Gi, disk: 2Gi}
+
 models:
   duckfleet_demo:
     # Default: no cpu/memory/disk named => the shared persistent tier.
@@ -15,6 +19,17 @@ models:
       platform:
         tags:
           team: demo
+    fanout:
+      +enabled: "{{ var('enable_fanout', false) }}"
+      +materialized: table
+      +tags: [fanout]
+      +meta: {platform: {cpu: 3, memory: 4Gi, disk: 2Gi, tags: {team: demo, tier: fanout}}}
+    generated:
+      +materialized: table
+      shop_orders:
+        +meta: {platform: {group: shop_sources, cpu: 2, memory: 4Gi, disk: 2Gi, tags: {team: demo}}}
+      shop_order_lines:
+        +meta: {platform: {group: shop_sources, cpu: 2, memory: 4Gi, disk: 2Gi, tags: {team: demo}}}
     staging:
       +materialized: view
     serving:
@@ -31,8 +46,13 @@ models:
             team: demo
             tier: transform
 
+data_tests:
+  duckfleet_demo:
+    +meta: {platform: {tags: {team: demo}}}
+
 seeds:
   duckfleet_demo:
+    +meta: {platform: {tags: {team: demo}}}
     customers:
       +column_types:
         customer_id: bigint

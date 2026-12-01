@@ -1,0 +1,85 @@
+name: Verify the demo on EKS
+on:
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: Choose the checks to run on the public EKS demo
+        type: choice
+        options: [default, contract, scale-1, scale-10, scale-100, fanout]
+        default: default
+  schedule:
+    - cron: '19 9 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: eks-demo-verification
+  cancel-in-progress: false
+jobs:
+  demo:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.DUCKFLEET_DEMO_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: ${{ (startsWith(inputs.trial, 'scale-') || inputs.trial == 'fanout') && 120 || inputs.trial == 'contract' && 50 || 18 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install the released DuckFleet dbt client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest=$(mktemp -d)
+          gh release download duckfleet-v0.1.15 --repo athvin/dbt --dir "$dest" \
+            --pattern dbt-linux-x86_64.tar.gz --pattern dbt-linux-x86_64.tar.gz.sha256
+          (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar xzf dbt-linux-x86_64.tar.gz dbt)
+          echo "$dest" >> "$GITHUB_PATH"
+      - name: Verify the default 30-million-row demo on EKS
+        if: github.event_name == 'schedule' || inputs.trial == 'default'
+        env:
+          DUCKFLEET_URL: ${{ vars.DUCKFLEET_DEMO_URL || 'https://duckfleet-demo.dupezero.com' }}
+          DUCKFLEET_TOKEN: ${{ secrets.DUCKFLEET_DEMO_ANALYST_TOKEN }}
+        run: ./verify
+      - name: Verify source freshness, docs and the serving contract on EKS
+        if: inputs.trial == 'contract'
+        env:
+          DUCKFLEET_URL: ${{ vars.DUCKFLEET_DEMO_URL || 'https://duckfleet-demo.dupezero.com' }}
+          DUCKFLEET_TOKEN: ${{ secrets.DUCKFLEET_DEMO_ANALYST_TOKEN }}
+        run: ./ci/verify_contract.py --fresh-build
+      - name: Measure the selected data scale on EKS
+        if: startsWith(inputs.trial, 'scale-')
+        env:
+          TRIAL: ${{ inputs.trial }}
+          DUCKFLEET_URL: ${{ vars.DUCKFLEET_DEMO_URL || 'https://duckfleet-demo.dupezero.com' }}
+          DUCKFLEET_TOKEN: ${{ secrets.DUCKFLEET_DEMO_ANALYST_TOKEN }}
+        run: ./verify --scale "${TRIAL#scale-}" --measure-storage
+      - name: Allocate a schema for the 16-model run
+        if: inputs.trial == 'fanout'
+        id: fanout
+        run: python3 -c 'import uuid; print("schema=demo_verify_" + uuid.uuid4().hex)' >> "$GITHUB_OUTPUT"
+      - name: Verify all 16 isolated models on EKS
+        if: inputs.trial == 'fanout'
+        timeout-minutes: 112
+        env:
+          DUCKFLEET_SCHEMA: ${{ steps.fanout.outputs.schema }}
+          DUCKFLEET_URL: ${{ vars.DUCKFLEET_DEMO_URL || 'https://duckfleet-demo.dupezero.com' }}
+          DUCKFLEET_TOKEN: ${{ secrets.DUCKFLEET_DEMO_ANALYST_TOKEN }}
+        run: ./fanout
+      - name: Remove the generated fan-out schema
+        if: always() && steps.fanout.outputs.schema != ''
+        timeout-minutes: 3
+        env:
+          DUCKFLEET_SCHEMA: ${{ steps.fanout.outputs.schema }}
+          DUCKFLEET_URL: ${{ vars.DUCKFLEET_DEMO_URL || 'https://duckfleet-demo.dupezero.com' }}
+          DUCKFLEET_TOKEN: ${{ secrets.DUCKFLEET_DEMO_ANALYST_TOKEN }}
+        run: |
+          dbt --profiles-dir . run-operation cleanup_verification \
+            --args "$(jq -nc --arg schema "$DUCKFLEET_SCHEMA" '{schema:$schema}')" --target-path target/fanout-cleanup
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: eks-demo-verification
+          path: |
+            target/verify/*/verification.json
+            target/verified-contract.json
+            target/verified-fanout.json
+          if-no-files-found: warn

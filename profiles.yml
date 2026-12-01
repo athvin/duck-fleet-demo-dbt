@@ -7,6 +7,7 @@ duckfleet:
       type: duckfleet
       endpoint: '{{ env_var("DUCKFLEET_URL", "http://localhost:18090") }}'
       token: '{{ env_var("DUCKFLEET_TOKEN") }}'
+      session_tags: {team: demo}
       database: lake
-      schema: demo
+      schema: '{{ env_var("DUCKFLEET_SCHEMA", "demo") }}'
       threads: 4
