@@ -1,0 +1,20 @@
+name: Check scratch space for the 3B-row DuckLake study
+on:
+  push:
+    branches: [experiment/scale100-native-ducklake]
+    paths: [.github/workflows/scale100-native.yml]
+permissions: {}
+jobs:
+  scratch:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - name: Inspect local data and spill volumes
+        shell: pwsh
+        run: |
+          $volumes = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free -gt 0 }
+          $volumes | Select-Object Root, Used, Free | ConvertTo-Json
+          if ($IsLinux -or $IsMacOS) { df -h }
