@@ -1,20 +1,31 @@
-name: Check scratch space for the 3B-row DuckLake study
+name: Verify the three-billion-row project on native DuckLake
 on:
   push:
     branches: [experiment/scale100-native-ducklake]
-    paths: [.github/workflows/scale100-native.yml]
-permissions: {}
+    paths: [.github/workflows/scale100-native.yml, observations/scale100-native/trial.py]
+permissions:
+  contents: read
 jobs:
-  scratch:
-    strategy:
-      matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
+  scale100:
+    runs-on: windows-2025
+    timeout-minutes: 120
     steps:
-      - name: Inspect local data and spill volumes
-        shell: pwsh
-        run: |
-          $volumes = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free -gt 0 }
-          $volumes | Select-Object Root, Used, Free | ConvertTo-Json
-          if ($IsLinux -or $IsMacOS) { df -h }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install the native DuckLake test client
+        run: python -m pip install --disable-pip-version-check dbt-core==1.12.2 dbt-duckdb==1.11.0 duckdb==1.5.5 psutil==7.1.3
+      - name: Run both builds and check the snapshot revisions
+        run: python observations/scale100-native/trial.py --scale 100 --scratch "$env:RUNNER_TEMP" --output target/scale-native
+      - name: Save verified counts, storage sizes and dbt results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: scale100-native-results
+          path: |
+            target/scale-native/verification.json
+            target/scale-native/*/run_results.json
+          if-no-files-found: ignore
