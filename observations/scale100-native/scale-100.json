@@ -1,0 +1,196 @@
+{
+  "demo_source": "34ffc0a5fa6564a0d87691d347c4d1b7d8f12ce9",
+  "scale": 100,
+  "free_bytes_before": 236076564480,
+  "engine_settings": {
+    "threads": 2,
+    "memory_limit": "8GiB",
+    "max_temp_directory_size": "72GiB",
+    "preserve_insertion_order": false
+  },
+  "versions": {
+    "dbt-core": "1.12.2",
+    "dbt-duckdb": "1.11.0",
+    "duckdb": "1.5.5"
+  },
+  "phases": {
+    "fresh": {
+      "invocation": "519748ef-bc49-479f-862d-f186672a97af",
+      "elapsed_seconds": 1666.5036926269531,
+      "nodes": {
+        "model.duckfleet_demo.raw_events": "success",
+        "model.duckfleet_demo.shop_customers": "success",
+        "model.duckfleet_demo.shop_order_lines": "success",
+        "model.duckfleet_demo.shop_orders": "success",
+        "model.duckfleet_demo.shop_products": "success",
+        "seed.duckfleet_demo.customers": "success",
+        "test.duckfleet_demo.raw_event_ids_are_unique.d881a67ca2": "pass",
+        "model.duckfleet_demo.stg_shop_customers": "success",
+        "model.duckfleet_demo.stg_shop_order_lines": "success",
+        "model.duckfleet_demo.stg_shop_orders": "success",
+        "test.duckfleet_demo.relationships_shop_order_lines_order_id__order_id__ref_shop_orders_.5514f217f0": "pass",
+        "test.duckfleet_demo.relationships_shop_orders_customer_id__customer_id__ref_shop_customers_.5ebd04432d": "pass",
+        "model.duckfleet_demo.stg_shop_products": "success",
+        "test.duckfleet_demo.relationships_shop_order_lines_product_id__product_id__ref_shop_products_.5335a34c73": "pass",
+        "model.duckfleet_demo.stg_customers": "success",
+        "model.duckfleet_demo.customer_journeys": "success",
+        "unit_test.duckfleet_demo.daily_revenue.daily_revenue_groups_by_day_and_channel": "pass",
+        "model.duckfleet_demo.daily_revenue": "success",
+        "model.duckfleet_demo.fact_events": "success",
+        "model.duckfleet_demo.order_line_facts": "success",
+        "test.duckfleet_demo.not_null_stg_customers_customer_id.e2cfb1f9aa": "pass",
+        "test.duckfleet_demo.unique_stg_customers_customer_id.c7614daada": "pass",
+        "test.duckfleet_demo.dbt_expectations_expect_table_row_count_to_be_between_daily_revenue_1000.ac84a1c808": "pass",
+        "test.duckfleet_demo.dbt_utils_unique_combination_of_columns_daily_revenue_day__channel.b066a0380f": "pass",
+        "test.duckfleet_demo.not_null_daily_revenue_day.c2bbf93b7d": "pass",
+        "test.duckfleet_demo.raw_revenue_reconciles": "pass",
+        "test.duckfleet_demo.unique_fact_events_event_id.3c1e1c0bcd": "pass",
+        "model.duckfleet_demo.customer_order_metrics": "success",
+        "unit_test.duckfleet_demo.customer_ltv.customer_ltv_joins_customers_and_aggregates_orders": "pass",
+        "model.duckfleet_demo.customer_ltv": "success",
+        "model.duckfleet_demo.stg_customer_regions": "success",
+        "model.duckfleet_demo.shop_customer_activity": "success",
+        "test.duckfleet_demo.dbt_utils_accepted_range_customer_ltv_lifetime_value__0.438210a064": "pass",
+        "test.duckfleet_demo.dbt_utils_equal_rowcount_customer_ltv_ref_stg_customers_.a2f27b4b45": "pass",
+        "test.duckfleet_demo.not_null_customer_ltv_customer_id.6e2035d30b": "pass",
+        "test.duckfleet_demo.unique_customer_ltv_customer_id.e975ef62fa": "pass",
+        "snapshot.duckfleet_demo.customer_regions": "success",
+        "model.duckfleet_demo.top_customers": "success",
+        "model.duckfleet_demo.customer_region_history": "success",
+        "test.duckfleet_demo.unique_top_customers_customer_id.9db779585a": "pass"
+      },
+      "status_counts": {
+        "success": 22,
+        "pass": 18
+      },
+      "resources": {
+        "sample_interval_seconds": 0.5,
+        "peak_client_tree_rss_bytes": 9006116864,
+        "peak_spill_file_bytes": 54378070016
+      },
+      "row_checks": {
+        "customers": 200,
+        "stg_customers": 200,
+        "stg_customer_regions": 200,
+        "customer_regions": 200,
+        "customer_region_history": 200,
+        "raw_events": 3000000000,
+        "customer_journeys": 200,
+        "daily_revenue": 1320,
+        "customer_ltv": 200,
+        "top_customers": 10,
+        "fact_events": 100000000,
+        "shop_customers": 200000,
+        "shop_products": 50000,
+        "shop_orders": 10000000,
+        "shop_order_lines": 40000000,
+        "order_line_facts": 40000000,
+        "customer_order_metrics": 200000,
+        "shop_customer_activity": 200000,
+        "first_id": 0,
+        "last_id": 99999999,
+        "journey_events": 30000000,
+        "invalid_customers": 0
+      },
+      "live_files": {
+        "objects": 105,
+        "bytes": 50906052739
+      }
+    },
+    "incremental": {
+      "invocation": "1aff2d44-7de0-45a6-b75f-42e10e9ceab7",
+      "elapsed_seconds": 15.341546773910522,
+      "nodes": {
+        "model.duckfleet_demo.fact_events": "success",
+        "test.duckfleet_demo.unique_fact_events_event_id.3c1e1c0bcd": "pass"
+      },
+      "status_counts": {
+        "success": 1,
+        "pass": 1
+      },
+      "resources": {
+        "sample_interval_seconds": 0.5,
+        "peak_client_tree_rss_bytes": 4946169856,
+        "peak_spill_file_bytes": 0
+      },
+      "row_checks": {
+        "customers": 200,
+        "stg_customers": 200,
+        "stg_customer_regions": 200,
+        "customer_regions": 200,
+        "customer_region_history": 200,
+        "raw_events": 3000000000,
+        "customer_journeys": 200,
+        "daily_revenue": 1320,
+        "customer_ltv": 200,
+        "top_customers": 10,
+        "fact_events": 101000000,
+        "shop_customers": 200000,
+        "shop_products": 50000,
+        "shop_orders": 10000000,
+        "shop_order_lines": 40000000,
+        "order_line_facts": 40000000,
+        "customer_order_metrics": 200000,
+        "shop_customer_activity": 200000,
+        "first_id": 0,
+        "last_id": 100999999,
+        "journey_events": 30000000,
+        "invalid_customers": 0
+      },
+      "live_files": {
+        "objects": 108,
+        "bytes": 50922163059
+      }
+    },
+    "changed": {
+      "invocation": "0f6c17c4-d597-42bd-8e40-3af365c67030",
+      "elapsed_seconds": 0.5885422229766846,
+      "nodes": {
+        "model.duckfleet_demo.stg_customer_regions": "success",
+        "snapshot.duckfleet_demo.customer_regions": "success",
+        "model.duckfleet_demo.customer_region_history": "success"
+      },
+      "status_counts": {
+        "success": 3
+      },
+      "resources": {
+        "sample_interval_seconds": 0.5,
+        "peak_client_tree_rss_bytes": 183832576,
+        "peak_spill_file_bytes": 0
+      },
+      "snapshot": {
+        "versions": 203,
+        "current_customers": 200,
+        "before_change": 3,
+        "at_change": 3,
+        "unchanged": 197
+      }
+    },
+    "repeated": {
+      "invocation": "891eaacb-7af2-4016-a63c-140bd4633e19",
+      "elapsed_seconds": 0.569237232208252,
+      "nodes": {
+        "model.duckfleet_demo.stg_customer_regions": "success",
+        "snapshot.duckfleet_demo.customer_regions": "success",
+        "model.duckfleet_demo.customer_region_history": "success"
+      },
+      "status_counts": {
+        "success": 3
+      },
+      "resources": {
+        "sample_interval_seconds": 0.5,
+        "peak_client_tree_rss_bytes": 190967808,
+        "peak_spill_file_bytes": 0
+      },
+      "snapshot": {
+        "versions": 203,
+        "current_customers": 200,
+        "before_change": 3,
+        "at_change": 3,
+        "unchanged": 197
+      }
+    }
+  },
+  "schema_removed": true,
+  "fixture_removed": true
+}
