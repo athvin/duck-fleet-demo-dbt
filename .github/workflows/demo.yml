@@ -65,7 +65,7 @@ jobs:
         run: |
           dest="$RUNNER_TEMP/fanout-bin"
           mkdir "$dest"
-          gh release download duckfleet-v0.1.18 --repo athvin/dbt --dir "$dest" \
+          gh release download duckfleet-v0.1.15 --repo athvin/dbt --dir "$dest" \
             --pattern dbt-linux-x86_64.tar.gz --pattern dbt-linux-x86_64.tar.gz.sha256
           (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar -xzf dbt-linux-x86_64.tar.gz dbt)
       - name: Run the documented verifier with no arguments
