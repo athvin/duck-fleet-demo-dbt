@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from fanout_timing_report import report, uncovered
+from fanout_timing_report import gateway_clock_bounds, report, uncovered
 
 
 def stamp(ms):
@@ -14,6 +14,17 @@ def stamp(ms):
 class FanoutTimingTest(unittest.TestCase):
     def test_interval_union(self):
         self.assertEqual(uncovered((0, 100), [(-5, 10), (3, 40), (40, 42), (70, 110)]), [(42, 70)])
+
+    def test_clock_bounds_use_only_matching_shard_calls(self):
+        call = dict(operation="query", request="a", session="s", complete=True, ok=True,
+                    start_unix_us=90_000, total_us=10_000)
+        query = dict(request_id="a", session_id="s", model_id="shard",
+                     accepted_at=stamp(120), finished_at=stamp(124))
+        capture = dict(transport=[call], queries=[query, dict(query, model_id="another"),
+                                                 dict(query, session_id="another")])
+        self.assertEqual(gateway_clock_bounds(capture, {"shard"}),
+                         dict(matched_queries=1, lower_ms=-30, upper_ms=-24, zero_consistent=False))
+        self.assertIsNone(gateway_clock_bounds(capture, set())["zero_consistent"])
 
     def test_request_without_session_does_not_add_a_shard(self):
         shards, results, queries, pods, calls, stages = [], [], [], [], [], []
@@ -48,6 +59,8 @@ class FanoutTimingTest(unittest.TestCase):
             for name, value in files.items():
                 (root / name).write_text(json.dumps(value))
             summary = report(root)
+        self.assertEqual(summary["gateway_clock_offset"],
+                         dict(matched_queries=16, lower_ms=-5, upper_ms=5, zero_consistent=True))
         self.assertEqual(summary["requests_without_session"], [failed])
         self.assertEqual(len(summary["nodes"]), 16)
         first = summary["nodes"][0]

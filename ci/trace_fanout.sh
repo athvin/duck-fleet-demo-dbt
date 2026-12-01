@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+: "${DUCKFLEET_TOKEN:?set the named analyst token}" "${DUCKFLEET_URL:?set the gateway URL}"
+: "${DUCKFLEET_SCHEMA:?set a fresh fan-out schema}"
+
 DBT_ENGINE_EXPERIMENTAL_DUCKFLEET_CLIENT_TIMING=1 ./fanout
 python3 ci/fanout_timing.py
 summary=$(mktemp target/.fanout-summary.XXXXXXXX)

@@ -274,7 +274,11 @@ and `verified-fanout-summary.json` in the workflow artifact. For each of the 16
 shards, `artifact_minus_server_ms` is the difference between dbt's elapsed time
 and the observed pod wait plus statement intervals. Compare it with
 `artifact_minus_all_observed_ms` to see how much time is still unexplained
-after including client observations. A missing required client observation
+after including client observations. The `gateway_clock_offset` bounds show how
+far the gateway timestamps could shift and still place every matched shard
+statement inside its client call. The report uses the original timestamps.
+When zero lies outside those bounds, check clock alignment before interpreting
+the cross-host intervals. A missing required client observation
 fails the diagnostic and is listed under `missing` when the summary is available.
 
 For the same measurement on a disposable cluster, choose `trace_fanout` in
