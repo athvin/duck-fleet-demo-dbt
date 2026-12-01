@@ -313,6 +313,28 @@ on each pod size, and the file count and bytes for the current DuckLake tables.
 Storage includes data and delete files. Old snapshots can retain additional
 objects after a drop until the operator's retention policy expires them.
 
+### Measured sizes on file-backed DuckLake
+
+| Raw events | Fresh build | Fact replay | Sampled peak client RSS, fresh | Peak spill files, fresh | Live files after replay | Ohio S3 equivalent per month |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 30,000,000 | 11.02 s | 0.29 s | 2.97 GiB | 0.00 GiB | 0.46 GiB | $0.011 |
+| 300,000,000 | 75.63 s | 0.87 s | 3.84 GiB | 2.98 GiB | 4.67 GiB | $0.107 |
+| 3,000,000,000 | 1,666.50 s | 15.34 s | 8.39 GiB | 50.64 GiB | 47.42 GiB | $1.091 |
+
+Each fresh build passed all 40 nodes. The replay advanced the fact cutoff by
+1% and reran its uniqueness test. Both times are dbt elapsed time. The two
+smaller runs used an Apple M2 with a 4 GB DuckDB memory limit. The largest
+used a hosted Windows runner with an 8 GiB limit. Client RSS includes dbt and
+its children. RSS and spill files were sampled every half second. Storage
+counts current data and delete files after replay. The S3 estimate applies the
+Ohio rate below to those bytes for one month. [Results for each scale and reproduction](https://github.com/athvin/duck-fleet-demo-dbt/tree/7149907bbb6135f827ab8908bc2bc105a3e1a387/observations/scale100-native)
+
+For a gateway comparison at 30 million events, a named analyst on disposable
+Kubernetes ran the fresh build in 270.03 s and replay in 28.61 s. The largest
+reported fresh DuckDB buffer allocation was 1.10 GiB. This run used a 2-CPU
+raw model to fit the CI worker. Measurements of er-dev wall time, pod peak
+buffers and live S3 objects are still pending. [Gateway verification](https://github.com/athvin/duck-fleet-demo-dbt/actions/runs/46699814802/artifacts/15518431908)
+
 To remove a build you ran manually, use `DROP SCHEMA "<your_dedicated_demo_schema>"
 CASCADE` on the schema reserved for that run. In S3 Standard in Ohio, the first
 50 TB cost $0.023 per GiB-month. Multiply the measured `live_file_bytes` by
