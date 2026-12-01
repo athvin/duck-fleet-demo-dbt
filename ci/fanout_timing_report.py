@@ -142,6 +142,26 @@ def explain(result, model, capture):
     return output
 
 
+def gateway_clock_bounds(capture, shard_ids):
+    # If both clocks agree after applying one constant offset to the gateway,
+    # each server statement must fit inside its matching client query call.
+    calls = {(row["request"], row["session"]): interval(row) for row in capture["transport"]
+             if row["operation"] == "query" and row.get("complete") and row.get("ok")
+             and row.get("request") and row.get("session")}
+    bounds = []
+    for query in capture["queries"]:
+        call = calls.get((query["request_id"], query["session_id"]))
+        if query["model_id"] in shard_ids and call is not None:
+            bounds.append((call[0] - timestamp_us(query["accepted_at"]),
+                           call[1] - timestamp_us(query["finished_at"])))
+    if not bounds:
+        return {"matched_queries": 0, "lower_ms": None, "upper_ms": None, "zero_consistent": None}
+    lower = max(lo for lo, hi in bounds)
+    upper = min(hi for lo, hi in bounds)
+    return {"matched_queries": len(bounds), "lower_ms": lower / 1000, "upper_ms": upper / 1000,
+            "zero_consistent": lower <= 0 <= upper}
+
+
 def report(directory):
     def read(name):
         return json.loads((directory / name).read_text())
@@ -165,6 +185,7 @@ def report(directory):
     unstarted = [p for p in data["pods"] if p["model_id"] in expected and not p["session_id"]]
     partial = [e for e in data["transport"] if not e.get("complete")]
     return {"invocation": data["invocation"], "dbt_process_seconds": fanout["wall_seconds"],
+            "gateway_clock_offset": gateway_clock_bounds(data, expected),
             "requests_without_session": unstarted, "incomplete_transport": partial, "nodes": nodes}
 
 

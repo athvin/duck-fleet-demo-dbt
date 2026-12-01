@@ -162,36 +162,18 @@ jobs:
         if: inputs.trace_fanout
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          dest="$RUNNER_TEMP/fanout-bin"
-          mkdir "$dest"
-          gh api repos/athvin/dbt/actions/runs/46441764576 |
-            jq -e 'select(.head_repository.full_name=="athvin/dbt" and .head_sha=="adb72b8b747102bb2fa344cd9a60f7300849c234" and
-              .path==".github/workflows/duckfleet-release.yml" and .event=="workflow_dispatch" and .conclusion=="success") |
-              {head_sha,html_url,path,event}' > target/verified-fanout-client.json
-          gh api repos/athvin/dbt/actions/artifacts/15390908491/zip > "$dest/build.zip"
-          (cd "$dest" && echo '3c4e551bb6cd0bf4cfb0f69456aaa87f51dc0f575f6ebcefc214251b11c8993a  build.zip' | sha256sum --check &&
-            unzip -q build.zip && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 &&
-            tar -xzf dbt-linux-x86_64.tar.gz dbt)
+        run: bash ci/install_fanout_timing_client.sh "$RUNNER_TEMP/fanout-bin"
       - name: Run and check the published demo command
         env:
           TRACE_FANOUT: ${{ inputs.trace_fanout }}
         run: |
           set -euo pipefail
           dest="$RUNNER_TEMP/fanout-bin"
-          if [[ "$TRACE_FANOUT" == true ]]; then
-            export DBT_ENGINE_EXPERIMENTAL_DUCKFLEET_CLIENT_TIMING=1
-          fi
           ./connect
           source .duckfleet/env
           PATH="$dest:$PATH" python3 ci/verify_fanout_kind.py
           kubectl --context kind-demo-fanout -n duckfleet-dev get pods -l duckfleet-compute=isolated -o json |
             jq -e '{remaining_isolated_pods:(.items|length)} | select(.remaining_isolated_pods==0)' > target/verified-fanout-teardown.json
-      - name: Reconcile each timed model
-        if: inputs.trace_fanout
-        run: |
-          python3 ci/fanout_timing_report.py target > "$RUNNER_TEMP/fanout-summary.json"
-          mv "$RUNNER_TEMP/fanout-summary.json" target/verified-fanout-summary.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
