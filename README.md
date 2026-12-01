@@ -146,9 +146,13 @@ so unlink any other dbt first if you have one.
 
 Linux builds need glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or later).
 
-You also need **kubectl**, with a kubeconfig context for the cluster running
-DuckFleet, plus whatever credentials that context needs (for EKS, a valid AWS
-SSO login).
+Your operator gives you the gateway's HTTPS address and a named analyst token
+with the demo policy. Set both in the shell where you run the demo.
+
+```sh
+export DUCKFLEET_URL=https://duckfleet.example.com
+export DUCKFLEET_TOKEN=...      # your named analyst token
+```
 
 ## Verify a fresh build and incremental replay
 
@@ -186,23 +190,11 @@ for the selected run.
 ## Run it
 
 ```sh
-cp .env.example .env        # once; set DUCKFLEET_KUBE_CONTEXT
-./connect                   # token + port-forward to the gateway
-source .duckfleet/env       # once per shell: DUCKFLEET_URL and DUCKFLEET_TOKEN
-
 dbt deps                    # dbt_utils, dbt_expectations: ordinary dbt packages
 dbt build                   # plain dbt
 ./placement                 # measured placement of the last dbt invocation
 dbt source freshness --select source:generated.raw_events
 dbt docs generate --write-catalog --target-path target/docs
-```
-
-If the gateway is exposed directly (see Operators, step 4), skip `./connect` and
-export your own URL and token instead:
-
-```sh
-export DUCKFLEET_URL=https://duckfleet.internal.example.com
-export DUCKFLEET_TOKEN=...      # your token, issued once (see Operators, step 5)
 ```
 
 From there it's just dbt: `dbt run -s daily_revenue`, `dbt test`, `dbt debug`.
@@ -258,14 +250,6 @@ ORDER BY engine_ms DESC;
 An isolated model's first run on a cold cluster waits a minute or two while the
 cluster provisions a node for it. That's the cost DuckFleet accepts in exchange
 for not running a warehouse around the clock.
-
-`./connect status` shows whether you're connected, and `./connect stop` ends the
-port-forward. If it drops (after a laptop sleep or a gateway restart), run
-`./connect` again. To watch the pods come and go during a build:
-
-```sh
-kubectl --context <ctx> -n duckfleet-demo get pods -w
-```
 
 ## Run sixteen independent models
 
@@ -415,18 +399,34 @@ provisioned this way:
    DUCKFLEET_CLUSTER=<cluster> DUCKFLEET_KUBE_CONTEXT=<admin ctx> \
    DUCKFLEET_NAMESPACE=duckfleet-demo bash scripts/aws/deploy.sh
    ```
-4. **Restrict endpoint access (optional).** Use a DNS-only record and an issued ACM
-   certificate for the hostname. Re-run step 2 with `DUCKFLEET_EXPOSURE_HOST` and
-   `DUCKFLEET_EXPOSURE_CERTIFICATE_ARN`, then step 3. For an internet-facing ALB,
+4. **Expose the HTTPS endpoint.** Request an ACM certificate for the hostname
+   and publish its validation CNAME. Once ACM issues the certificate, repeat
+   step 2 with `DUCKFLEET_EXPOSURE_HOST`, `DUCKFLEET_EXPOSURE_CERTIFICATE_ARN`
+   and the access policy, then repeat step 3. For an internet-facing ALB,
    set `DUCKFLEET_EXPOSURE_ALLOWED_CIDRS` to the comma-separated public egress
-   CIDRs approved for your analysts and dbt runners. For VPN or peering clients,
-   set `DUCKFLEET_EXPOSURE_SCHEME=internal` and use DNS reachable on that network.
-   Switching an existing ALB's scheme requires a replacement and DNS cutover.
-   An unrestricted demo requires explicit `DUCKFLEET_EXPOSURE_ALLOW_PUBLIC=true`.
-   Check that an excluded client cannot establish TLS and an approved client can
-   run `dbt build` with its named credential. [Operator access settings](https://github.com/athvin/duck-fleet/blob/main/infra/README.md#restrict-clients-reaching-the-alb)
-5. **Issue an expiring user credential.** From the operator connection, create a
-   credential for Alex that expires in 24 hours and apply the demo policy.
+   CIDRs approved for your analysts and dbt runners. An unrestricted demo
+   requires explicit `DUCKFLEET_EXPOSURE_ALLOW_PUBLIC=true`. For VPN or peering
+   clients, set `DUCKFLEET_EXPOSURE_SCHEME=internal` and use DNS reachable on
+   that network. Switching an existing ALB's scheme requires a replacement and
+   DNS cutover. [Operator access settings](https://github.com/athvin/duck-fleet/blob/main/infra/README.md#restrict-clients-reaching-the-alb)
+
+   After rollout, inspect the ALB's HTTPS listener rule for the demo hostname.
+   Confirm that it forwards exclusively to healthy gateway targets on port
+   **8081**. Then have the DNS owner point the service CNAME at the ALB hostname
+   shown in the Ingress. On Cloudflare, use **DNS only** for the validation and
+   service CNAMEs.
+
+   Step 3 runs its external check after rollout. If DNS was still proxied,
+   run `bash scripts/aws/check-exposure.sh` with the same cluster, context and
+   namespace once DNS resolves to the ALB. It verifies the ACM leaf certificate
+   and a successful `HEAD /healthz` carrying `x-duckfleet-listener: public`.
+   Check that an approved client can run `dbt build` with its named credential.
+   When the access policy excludes a client range, also check that a client in
+   that range cannot establish TLS.
+5. **Issue an expiring user credential.** In a separate operator shell, use the
+   `DUCKFLEET_URL` for the private connection to gateway port **8080** and set
+   `OPERATOR_TOKEN` to its operator token. Create a credential for Alex that expires in 24 hours
+   and apply the demo policy. [Operator connection](#operator-connection)
    ```sh
    credential=$(curl -fsS -H "Authorization: Bearer $OPERATOR_TOKEN" \
      -H 'Content-Type: application/json' "$DUCKFLEET_URL/v1/credentials" \
@@ -458,3 +458,25 @@ The er-dev boundary supports isolated pods up to 30 CPU and 240Gi when its
 dedicated node pool and quota have been applied. A separately provisioned demo
 namespace needs a node pool and quota that can fit the selected scale.
 [DuckFleet AWS sizing](https://github.com/athvin/duck-fleet/blob/main/infra/README.md)
+
+### Operator connection
+
+For a private gateway, an operator can run `./connect` from the **demo project**
+checkout. It reads the namespace's operator secret and forwards a local port to
+the private gateway listener. It requires kubectl, a cluster context with those
+permissions and, on EKS, valid credentials for that context.
+
+```sh
+cp .env.example .env        # once; set DUCKFLEET_KUBE_CONTEXT
+./connect
+source .duckfleet/env       # sets the private DUCKFLEET_URL and DUCKFLEET_TOKEN
+OPERATOR_TOKEN=$DUCKFLEET_TOKEN
+```
+
+`./connect status` shows whether you're connected, and `./connect stop` ends the
+port-forward. If it drops (after a laptop sleep or a gateway restart), run
+`./connect` again. To watch the pods come and go during a build:
+
+```sh
+kubectl --context <ctx> -n duckfleet-demo get pods -w
+```
