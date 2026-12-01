@@ -1,0 +1,69 @@
+name: Measure the event-key test on a real small worker
+on:
+  push:
+    branches: [experiment/scale-small-pod]
+    paths: [.github/workflows/scale-small-pod.yml, 'observations/scale-small-pod/*.py', 'observations/scale-small-pod/*.sql']
+permissions:
+  contents: read
+jobs:
+  capacity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: athvin/duck-fleet
+          ref: b9e3693551ff273b8f7036d0b7f82e95bd9342ed
+          path: platform
+          persist-credentials: false
+      - name: Start the disposable gateway with space for its object store
+        working-directory: platform
+        env:
+          DUCKFLEET_KIND_CLUSTER: scale-key-study
+          DUCKFLEET_KEEP_CLUSTER: 'true'
+          DUCKFLEET_K8S_PART: setup
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('infra/kind/object-store.yaml')
+          data = path.read_text()
+          assert data.count('emptyDir: {sizeLimit: 4Gi}') == 1
+          path.write_text(data.replace('emptyDir: {sizeLimit: 4Gi}', 'emptyDir: {sizeLimit: 24Gi}'))
+          PY
+          bash scripts/ci/install-infra-tools.sh
+          bash scripts/ci/install-kind.sh
+          make test-k8s
+      - name: Run the released client as a named demo analyst
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest=$(mktemp -d)
+          gh release download duckfleet-v0.1.15 --repo athvin/dbt --dir "$dest" \
+            --pattern dbt-linux-x86_64.tar.gz --pattern dbt-linux-x86_64.tar.gz.sha256
+          (cd "$dest" && sha256sum --check dbt-linux-x86_64.tar.gz.sha256 && tar xzf dbt-linux-x86_64.tar.gz dbt)
+          python3 -m venv "$dest/python"
+          "$dest/python/bin/pip" install PyYAML==6.0.3
+          export PATH="$dest:$PATH"
+          bash platform/scripts/ci/kind-with-gateway.sh kind-scale-key-study duckfleet-dev "$dest" \
+            "$dest/python/bin/python" observations/scale-small-pod/trial.py
+      - name: Check that all isolated workers were removed
+        run: |
+          kubectl --context kind-scale-key-study -n duckfleet-dev get pods -l duckfleet-compute=isolated -o json |
+            jq -e '.items | length == 0'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: stored-key-capacity
+          path: |
+            target/capacity-study/evidence.json
+            target/capacity-study/*/run_results.json
+          if-no-files-found: ignore
+      - name: Remove the disposable cluster
+        if: always()
+        run: |
+          if command -v kind >/dev/null; then kind delete cluster --name scale-key-study; fi
