@@ -1,0 +1,184 @@
+{
+  "demo_source": "34ffc0a5fa6564a0d87691d347c4d1b7d8f12ce9",
+  "input": "physical event_id BIGINT column",
+  "cases": {
+    "1": {
+      "storage": {
+        "stored_keys": 30000000,
+        "files": 1,
+        "bytes": 120094520
+      },
+      "persistent": {
+        "invocation": "01a2331e-f5b2-7515-8f42-f6bb430a7a72",
+        "status": "pass",
+        "failures": 0,
+        "seconds": 6.763480548,
+        "compiled_sql_sha256": "dae3903a44d2f56a8fffcf5eae07a65a11de982f650387c9a1a89b9ae28d7a8e",
+        "history": [
+          {
+            "query_id": "1be64954-67c9-4f20-8f8e-83ba25723c7a",
+            "worker_id": "small",
+            "selected_mode": "persistent",
+            "selected_cpu": 1,
+            "selected_memory_bytes": 1073741824,
+            "selected_disk_bytes": 2147483648,
+            "statement_type": "transaction_control",
+            "status": "succeeded",
+            "failure_kind": null,
+            "engine_elapsed_ms": null
+          },
+          {
+            "query_id": "cb569b04-893b-4091-a61a-0b6f6eb30d75",
+            "worker_id": "small",
+            "selected_mode": "persistent",
+            "selected_cpu": 1,
+            "selected_memory_bytes": 1073741824,
+            "selected_disk_bytes": 2147483648,
+            "statement_type": "select",
+            "status": "succeeded",
+            "failure_kind": null,
+            "engine_elapsed_ms": null
+          },
+          {
+            "query_id": "0a551172-5e06-4b53-a5b2-982ba059cf2a",
+            "worker_id": "small",
+            "selected_mode": "persistent",
+            "selected_cpu": 1,
+            "selected_memory_bytes": 1073741824,
+            "selected_disk_bytes": 2147483648,
+            "statement_type": "transaction_control",
+            "status": "succeeded",
+            "failure_kind": null,
+            "engine_elapsed_ms": null
+          }
+        ]
+      }
+    },
+    "10": {
+      "storage": {
+        "stored_keys": 300000000,
+        "files": 10,
+        "bytes": 1200987270
+      },
+      "persistent": {
+        "invocation": "01a2331f-4632-77c7-ae9d-26cc83ca3635",
+        "status": "error",
+        "failures": null,
+        "seconds": 10.817518134,
+        "compiled_sql_sha256": "dae3903a44d2f56a8fffcf5eae07a65a11de982f650387c9a1a89b9ae28d7a8e",
+        "history": [
+          {
+            "query_id": "2dca6bfa-9ee0-4a7a-acf4-17a1f1bd0ef9",
+            "worker_id": "small",
+            "selected_mode": "persistent",
+            "selected_cpu": 1,
+            "selected_memory_bytes": 1073741824,
+            "selected_disk_bytes": 2147483648,
+            "statement_type": "select",
+            "status": "failed",
+            "failure_kind": "out_of_temp_disk",
+            "engine_elapsed_ms": null
+          },
+          {
+            "query_id": "7feeb4a3-8b74-4f97-86d6-d6315a9ea6e5",
+            "worker_id": "small",
+            "selected_mode": "persistent",
+            "selected_cpu": 1,
+            "selected_memory_bytes": 1073741824,
+            "selected_disk_bytes": 2147483648,
+            "statement_type": "transaction_control",
+            "status": "succeeded",
+            "failure_kind": null,
+            "engine_elapsed_ms": null
+          }
+        ]
+      },
+      "isolated": {
+        "invocation": "01a2331f-7305-7460-8ad2-9ceb09ebe3b5",
+        "status": "pass",
+        "failures": 0,
+        "seconds": 29.530157406,
+        "compiled_sql_sha256": "dae3903a44d2f56a8fffcf5eae07a65a11de982f650387c9a1a89b9ae28d7a8e",
+        "history": [
+          {
+            "query_id": "34c6c941-f076-4715-858e-8d922eca22f1",
+            "worker_id": "duckfleet-session-e41211f8-516b-4eb2-bf7f-34958382a4c1",
+            "selected_mode": "isolated",
+            "selected_cpu": 2,
+            "selected_memory_bytes": 8589934592,
+            "selected_disk_bytes": 8589934592,
+            "statement_type": "transaction_control",
+            "status": "succeeded",
+            "failure_kind": null,
+            "engine_elapsed_ms": null
+          },
+          {
+            "query_id": "56a245b5-6c45-4935-ac97-2bae1f9d69cc",
+            "worker_id": "duckfleet-session-e41211f8-516b-4eb2-bf7f-34958382a4c1",
+            "selected_mode": "isolated",
+            "selected_cpu": 2,
+            "selected_memory_bytes": 8589934592,
+            "selected_disk_bytes": 8589934592,
+            "statement_type": "select",
+            "status": "succeeded",
+            "failure_kind": null,
+            "engine_elapsed_ms": null
+          },
+          {
+            "query_id": "c23f2be9-d7a1-475a-a616-c3f00d49ea4c",
+            "worker_id": "duckfleet-session-e41211f8-516b-4eb2-bf7f-34958382a4c1",
+            "selected_mode": "isolated",
+            "selected_cpu": 2,
+            "selected_memory_bytes": 8589934592,
+            "selected_disk_bytes": 8589934592,
+            "statement_type": "transaction_control",
+            "status": "succeeded",
+            "failure_kind": null,
+            "engine_elapsed_ms": null
+          }
+        ]
+      }
+    },
+    "100": {
+      "storage": {
+        "stored_keys": 3000000000,
+        "files": 100,
+        "bytes": 12009869394
+      },
+      "persistent": {
+        "invocation": "01a23321-2755-7187-9287-a110c5047ea5",
+        "status": "error",
+        "failures": null,
+        "seconds": 14.446851075,
+        "compiled_sql_sha256": "dae3903a44d2f56a8fffcf5eae07a65a11de982f650387c9a1a89b9ae28d7a8e",
+        "history": [
+          {
+            "query_id": "2dc6863e-5a50-4b7a-af2a-256816fe4db2",
+            "worker_id": "small",
+            "selected_mode": "persistent",
+            "selected_cpu": 1,
+            "selected_memory_bytes": 1073741824,
+            "selected_disk_bytes": 2147483648,
+            "statement_type": "select",
+            "status": "failed",
+            "failure_kind": "out_of_temp_disk",
+            "engine_elapsed_ms": null
+          },
+          {
+            "query_id": "d5db4266-6f2c-4b87-96f5-c4a54c56877b",
+            "worker_id": "small",
+            "selected_mode": "persistent",
+            "selected_cpu": 1,
+            "selected_memory_bytes": 1073741824,
+            "selected_disk_bytes": 2147483648,
+            "statement_type": "transaction_control",
+            "status": "succeeded",
+            "failure_kind": null,
+            "engine_elapsed_ms": null
+          }
+        ]
+      }
+    }
+  },
+  "schema_removed": true
+}
