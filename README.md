@@ -184,7 +184,7 @@ dependencies, and HTTPS access to GitHub and the gateway. The default runner
 is `ubuntu-24.04`. The nightly run uses the default 30-million-row check. On manual dispatch, choose `contract` for freshness and serving contracts,
 `scale-1`, `scale-10`, or `scale-100` for storage and runtime measurements at
 30 million, 300 million, or 3 billion events, or `fanout` to verify 16 isolated
-models and their teardown. Download the job’s `eks-demo-verification` artifact
+models and their teardown. Choose `trace-fanout` to run those models with client timing. Download the job’s `eks-demo-verification` artifact
 for the selected run.
 
 ## Run it
@@ -267,13 +267,21 @@ are in `target/verified-fanout.json`. The earlier 16-model er-dev trial took
 2 minutes 20 seconds. Timing depends on how much cluster capacity is warm.
 [Recorded er-dev trial](https://github.com/athvin/duck-fleet/issues/261)
 
-For a client-side breakdown, choose `trace_fanout` when manually running
-**Verify the demo on Kubernetes**. The disposable runner uses a pinned diagnostic
-dbt build. The artifact includes each model's dispatch, session-open attempts,
-query IDs, pod history and client times. To reproduce the per-model report, run
-`python3 ci/fanout_timing_report.py ARTIFACT_DIRECTORY` on the extracted files.
-The pinned experimental binary is available in its original Actions archive
-through February 28, 2027. The offline report can also use previously saved captures.
+Choose `trace-fanout` in **Verify the demo on EKS** to measure how much of each
+model's wall time its gateway history explains. The trial runs in a fresh
+schema with the configured analyst token. It saves the client build identity
+and `verified-fanout-summary.json` in the workflow artifact. For each of the 16
+shards, `artifact_minus_server_ms` is the difference between dbt's elapsed time
+and the observed pod wait plus statement intervals. Compare it with
+`artifact_minus_all_observed_ms` to see how much time is still unexplained
+after including client observations. A missing required client observation
+fails the diagnostic and is listed under `missing` when the summary is available.
+
+For the same measurement on a disposable cluster, choose `trace_fanout` in
+**Verify the demo on Kubernetes**. Its artifact also includes the inputs to
+`python3 ci/fanout_timing_report.py ARTIFACT_DIRECTORY`, so each model's
+breakdown can be reproduced offline. Both trials verify the same experimental
+dbt binary from its original Actions archive, which expires February 28, 2027.
 
 The report counts the pod wait once and takes the union of the gateway statement
 intervals. It then credits additional time observed at the dbt task boundaries
