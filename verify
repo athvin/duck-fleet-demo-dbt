@@ -12,6 +12,8 @@ import subprocess
 import sys
 import time
 import uuid
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "ci"))
@@ -37,9 +39,8 @@ def placement(node):
             bytes_in(platform.get("disk", "2Gi")))
 
 
-def inspect_build(target, phase, token, errors):
+def inspect_build(target, phase, token, results, errors):
     manifest = json.loads((target / "manifest.json").read_text())
-    results = json.loads((target / "run_results.json").read_text())
     invocation = results["metadata"]["invocation_id"]
     nodes = {k: v for k, v in {**manifest["nodes"], **manifest.get("unit_tests", {})}.items()
              if v.get("package_name") == "duckfleet_demo"
@@ -69,7 +70,7 @@ def inspect_build(target, phase, token, errors):
         desired = placement(nodes[node])
         if observed[node] != {desired}:
             errors.append(f"{phase} {node} placement expected {desired}, got {list(observed[node])}")
-    return {"invocation": invocation, "node_count": len(statuses), "pods": sorted(pods)}
+    return sorted(pods)
 
 
 def measure(token, env, target, started, invocation, manifest):
@@ -134,6 +135,16 @@ def check_rows(env, target, fact_count, phase, errors, scale):
     return actual
 
 
+def failure_message(error):
+    if isinstance(error, HTTPError):
+        return f"HTTP {error.code} on {urlsplit(error.url).path}"
+    if isinstance(error, subprocess.CalledProcessError):
+        return f"command exited {error.returncode}"
+    # A dbt failure may include query output on subsequent lines.
+    message = str(error).splitlines()
+    return message[0] if message else type(error).__name__
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--threads", type=int, help="override the project thread count")
@@ -156,9 +167,11 @@ def main():
     start = time.monotonic()
     started = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=1)
     dbt = ["dbt", "--profiles-dir", "."]
-    subprocess.run([*dbt, "deps"], env=env, check=True)
     snapshots = []
+    stage = "installing dbt dependencies"
+    verification_errors = (OSError, ValueError, KeyError, RuntimeError, subprocess.CalledProcessError)
     try:
+        subprocess.run([*dbt, "deps"], env=env, check=True)
         for phase, count, selection in [("fresh", 1_000_000, ["--full-refresh"]),
                                         ("incremental", 1_010_000, ["--select", "fact_events"])]:
             dest = target / phase
@@ -169,35 +182,46 @@ def main():
             command = [*dbt, "build", *selection, "--vars", json.dumps(variables), "--target-path", str(dest)]
             if args.threads:
                 command.extend(["--threads", str(args.threads)])
+            stage = f"{phase} dbt build"
             build_started = time.monotonic()
             result = subprocess.run(command, env=env)
             build_seconds = round(time.monotonic() - build_started, 3)
             if not (dest / "run_results.json").exists():
                 errors.append(f"{phase} dbt build exited {result.returncode} without a run_results.json artifact")
                 break
-            builds[phase] = inspect_build(dest, phase, token, errors)
-            builds[phase]["wall_seconds"] = build_seconds
+            results = json.loads((dest / "run_results.json").read_text())
+            builds[phase] = {"invocation": results["metadata"]["invocation_id"],
+                             "node_count": len(results["results"]), "wall_seconds": build_seconds,
+                             "dbt_exit_code": result.returncode, "pods": []}
+            stage = f"{phase} placement verification"
+            builds[phase]["pods"] = inspect_build(dest, phase, token, results, errors)
             if result.returncode:
                 errors.append(f"{phase} dbt build exited {result.returncode}")
                 break
+            stage = f"{phase} row verification"
             builds[phase]["row_counts"] = check_rows(env, dest / "counts", count, phase, errors, args.scale)
             if args.measure_storage:
+                stage = f"{phase} storage measurement"
                 manifest = json.loads((dest / "manifest.json").read_text())
                 builds[phase]["measurements"] = measure(token, env, dest / "metrics", started,
                                                        builds[phase]["invocation"], manifest)
         if not errors:
-            try:
-                snapshots = verify_snapshot(env, target / "snapshots")
-            except (subprocess.CalledProcessError, ValueError) as error:
-                errors.append(f"customer snapshot verification failed: {error}")
+            stage = "customer snapshot verification"
+            snapshots = verify_snapshot(env, target / "snapshots")
+    except verification_errors as error:
+        errors.append(f"{stage}: {failure_message(error)}")
     finally:
         try:
             check_pods(token, started, builds, errors)
+        except verification_errors as error:
+            errors.append(f"pod teardown verification: {failure_message(error)}")
         finally:
-            clean = subprocess.run([*dbt, "run-operation", "cleanup_verification", "--args",
-                                    json.dumps({"schema": schema}), "--target-path", str(target / "cleanup")], env=env)
-            if clean.returncode:
-                errors.append(f"could not remove verification schema {schema}")
+            try:
+                subprocess.run([*dbt, "run-operation", "cleanup_verification", "--args",
+                                json.dumps({"schema": schema}), "--target-path", str(target / "cleanup")],
+                               env=env, check=True)
+            except (OSError, subprocess.CalledProcessError) as error:
+                errors.append(f"could not remove verification schema {schema}: {failure_message(error)}")
     seconds = round(time.monotonic() - start, 2)
     if args.scale == 1 and seconds >= 600:
         errors.append(f"elapsed {seconds:.2f}s exceeds the 600s default-scale budget")
