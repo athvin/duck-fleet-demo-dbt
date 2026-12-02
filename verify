@@ -50,6 +50,13 @@ def inspect_build(target, phase, token, results, errors):
         nodes = {k: v for k, v in nodes.items() if k == FACT or
                  (v["resource_type"] in {"test", "unit_test"} and FACT in v.get("depends_on", {}).get("nodes", []))}
     statuses = {row["unique_id"]: row["status"] for row in results["results"]}
+    for node in sorted(nodes.keys() | statuses.keys()):
+        if node not in nodes:
+            errors.append(f"{phase} executed unexpected node {node}")
+            continue
+        expected = "pass" if nodes[node]["resource_type"] in {"test", "unit_test"} else "success"
+        if statuses.get(node) != expected:
+            errors.append(f"{phase} {node} status expected {expected}, got {statuses.get(node, 'missing')}")
     observed = defaultdict(set)
     pods = set()
     for row in history(token, invocation):
@@ -60,13 +67,7 @@ def inspect_build(target, phase, token, results, errors):
                                 ("selected_mode", "selected_pool", "selected_cpu", "selected_memory_bytes", "selected_disk_bytes")))
         if row["selected_mode"] == "isolated" and row.get("worker_id"):
             pods.add(row["worker_id"])
-    for node in sorted(nodes.keys() | statuses.keys()):
-        if node not in nodes:
-            errors.append(f"{phase} executed unexpected node {node}")
-            continue
-        expected = "pass" if nodes[node]["resource_type"] in {"test", "unit_test"} else "success"
-        if statuses.get(node) != expected:
-            errors.append(f"{phase} {node} status expected {expected}, got {statuses.get(node, 'missing')}")
+    for node in sorted(nodes):
         desired = placement(nodes[node])
         if observed[node] != {desired}:
             errors.append(f"{phase} {node} placement expected {desired}, got {list(observed[node])}")
@@ -192,9 +193,13 @@ def main():
             results = json.loads((dest / "run_results.json").read_text())
             builds[phase] = {"invocation": results["metadata"]["invocation_id"],
                              "node_count": len(results["results"]), "wall_seconds": build_seconds,
-                             "dbt_exit_code": result.returncode, "pods": []}
+                             "dbt_exit_code": result.returncode, "placement_history_complete": False, "pods": []}
             stage = f"{phase} placement verification"
-            builds[phase]["pods"] = inspect_build(dest, phase, token, results, errors)
+            try:
+                builds[phase]["pods"] = inspect_build(dest, phase, token, results, errors)
+                builds[phase]["placement_history_complete"] = True
+            except HTTPError as error:
+                errors.append(f"{stage}: {failure_message(error)}")
             if result.returncode:
                 errors.append(f"{phase} dbt build exited {result.returncode}")
                 break
@@ -205,7 +210,7 @@ def main():
                 manifest = json.loads((dest / "manifest.json").read_text())
                 builds[phase]["measurements"] = measure(token, env, dest / "metrics", started,
                                                        builds[phase]["invocation"], manifest)
-        if not errors:
+        if "row_counts" in builds.get("incremental", {}):
             stage = "customer snapshot verification"
             snapshots = verify_snapshot(env, target / "snapshots")
     except verification_errors as error:
