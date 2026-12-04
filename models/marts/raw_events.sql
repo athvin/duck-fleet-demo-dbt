@@ -1,5 +1,8 @@
 {% set scale = demo_scale() %}
-{% set shape = {1: [3, '8Gi', '2Gi'], 10: [4, '16Gi', '8Gi'], 100: [12, '64Gi', '16Gi']}[scale] %}
+{#- At 100 the single 3-billion-row statement runs close to the gateway's 600 s cap: on
+    12 CPUs it finished once at 10m13s and was interrupted once at 10m30s, pod start
+    included (er-dev, 2026-12-04). It gets the policy's full 16 CPUs there. -#}
+{% set shape = {1: [3, '8Gi', '2Gi'], 10: [4, '16Gi', '8Gi'], 100: [16, '64Gi', '16Gi']}[scale] %}
 {{ config(meta={'platform': {'cpu': var('raw_events_cpu', shape[0]), 'memory': shape[1], 'disk': shape[2],
                              'tags': {'team': 'demo', 'tier': 'transform'}}}) }}
 select

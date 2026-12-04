@@ -306,7 +306,7 @@ is always an absolute, exclusive event ID.
 | ---: | ---: | ---: | --- | --- | --- | --- |
 | 1 | 30,000,000 | 1,000,000 | 3 / 8Gi / 2Gi | 2 / 4Gi / 2Gi | 2 / 4Gi / 2Gi | 3 / 8Gi / 2Gi |
 | 10 | 300,000,000 | 10,000,000 | 4 / 16Gi / 8Gi | 4 / 24Gi / 12Gi | 2 / 4Gi / 2Gi | 4 / 24Gi / 12Gi |
-| 100 | 3,000,000,000 | 100,000,000 | 12 / 64Gi / 16Gi | 16 / 192Gi / 32Gi | 4 / 16Gi / 16Gi | 16 / 192Gi / 32Gi |
+| 100 | 3,000,000,000 | 100,000,000 | 16 / 64Gi / 16Gi | 16 / 192Gi / 32Gi | 4 / 16Gi / 16Gi | 16 / 192Gi / 32Gi |
 
 All scales also use the persistent `small` grant (1 CPU / 1Gi / 2Gi).
 The order-line marts pods are for `order_line_facts` and `customer_order_metrics`. At 100 the
