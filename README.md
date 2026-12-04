@@ -306,11 +306,14 @@ is always an absolute, exclusive event ID.
 | ---: | ---: | ---: | --- | --- | --- | --- |
 | 1 | 30,000,000 | 1,000,000 | 3 / 8Gi / 2Gi | 2 / 4Gi / 2Gi | 2 / 4Gi / 2Gi | 3 / 8Gi / 2Gi |
 | 10 | 300,000,000 | 10,000,000 | 4 / 16Gi / 8Gi | 4 / 24Gi / 12Gi | 2 / 4Gi / 2Gi | 4 / 24Gi / 12Gi |
-| 100 | 3,000,000,000 | 100,000,000 | 16 / 64Gi / 16Gi | 16 / 192Gi / 32Gi | 4 / 16Gi / 16Gi | 16 / 192Gi / 32Gi |
+| 100 | 3,000,000,000 | 100,000,000 | 2 / 8Gi / 16Gi | 16 / 192Gi / 32Gi | 4 / 16Gi / 16Gi | 16 / 192Gi / 32Gi |
 
 All scales also use the persistent `small` grant (1 CPU / 1Gi / 2Gi).
 The order-line marts pods are for `order_line_facts` and `customer_order_metrics`. At 100 the
 40 million order lines exhaust the default 2Gi disk.
+At 100, `raw_events` writes its 3 billion rows in six statements of 500 million in one
+session. Generation runs on one thread, so one statement would run up against the
+gateway's 600-second limit, and more CPUs would not help.
 At the two larger sizes, the fact key uniqueness test uses a 2 CPU / 8Gi / 8Gi
 isolated pod. The supplied policy covers all three scales. An operator can use
 the smaller grant shown above for an analyst running only that scale.
