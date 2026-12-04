@@ -1,0 +1,182 @@
+{
+  "scale": 10,
+  "schema": "demo_verify_fb37d6760fad426d96edc202bca2c624",
+  "elapsed_seconds": 219.7,
+  "builds": {
+    "fresh": {
+      "invocation": "01a23f6b-7179-7730-936a-9e216060605e",
+      "node_count": 40,
+      "wall_seconds": 170.429,
+      "dbt_exit_code": 0,
+      "placement_history_complete": true,
+      "pods": [
+        "duckfleet-session-2238b6e2-9881-49db-acd2-432e5f4fbfa2",
+        "duckfleet-session-33eae3cd-0c87-437e-838a-fa491a7465f2",
+        "duckfleet-session-370cb21e-27bf-47e7-a3b4-6f10edbf39f0",
+        "duckfleet-session-3ecaa176-66f0-4917-b31d-2afed779bfcc",
+        "duckfleet-session-522ceb9c-e48c-49fc-8db8-53e6d8c44bd2",
+        "duckfleet-session-79b1179b-110d-40ac-874b-8388ebd1e9b3",
+        "duckfleet-session-7f862eaa-edd6-4671-bf0e-7c502301cf8f",
+        "duckfleet-session-991f6fc3-e7f0-4ef8-823f-d86e73257732",
+        "duckfleet-session-b0336297-ed0f-4a76-99a6-e73918dade87",
+        "duckfleet-session-b8acd775-eaff-4b4f-a45e-6f1e2901b1ab",
+        "duckfleet-session-db124637-cb1a-4ec7-9555-e00731cd168f"
+      ],
+      "row_counts": {
+        "customers": 200,
+        "stg_customers": 200,
+        "stg_customer_regions": 200,
+        "customer_regions": 200,
+        "customer_region_history": 200,
+        "raw_events": 300000000,
+        "customer_journeys": 200,
+        "daily_revenue": 1320,
+        "customer_ltv": 200,
+        "top_customers": 10,
+        "fact_events": 10000000,
+        "shop_customers": 20000,
+        "shop_products": 5000,
+        "shop_orders": 1000000,
+        "shop_order_lines": 4000000,
+        "order_line_facts": 4000000,
+        "customer_order_metrics": 20000,
+        "shop_customer_activity": 20000,
+        "first_id": 0,
+        "last_id": 9999999,
+        "journey_events": 30000000,
+        "invalid_customers": 0
+      },
+      "measurements": {
+        "objects": 22,
+        "live_file_bytes": 4975869348,
+        "placements": [
+          {
+            "cpu": "1",
+            "memory_bytes": "1073741824",
+            "disk_bytes": "2147483648",
+            "peak_buffer_memory_bytes": "428820599",
+            "profile_samples": 110
+          },
+          {
+            "cpu": "2",
+            "memory_bytes": "2147483648",
+            "disk_bytes": "2147483648",
+            "peak_buffer_memory_bytes": "1078218490",
+            "profile_samples": 5
+          },
+          {
+            "cpu": "2",
+            "memory_bytes": "4294967296",
+            "disk_bytes": "2147483648",
+            "peak_buffer_memory_bytes": "2148443265",
+            "profile_samples": 36
+          },
+          {
+            "cpu": "2",
+            "memory_bytes": "8589934592",
+            "disk_bytes": "8589934592",
+            "peak_buffer_memory_bytes": "422970330",
+            "profile_samples": 3
+          },
+          {
+            "cpu": "4",
+            "memory_bytes": "17179869184",
+            "disk_bytes": "8589934592",
+            "peak_buffer_memory_bytes": "67062975",
+            "profile_samples": 5
+          },
+          {
+            "cpu": "4",
+            "memory_bytes": "25769803776",
+            "disk_bytes": "12884901888",
+            "peak_buffer_memory_bytes": "8872417101",
+            "profile_samples": 3
+          }
+        ]
+      }
+    },
+    "incremental": {
+      "invocation": "01a23f6e-13e9-70c3-817d-18397d51db90",
+      "node_count": 2,
+      "wall_seconds": 26.188,
+      "dbt_exit_code": 0,
+      "placement_history_complete": true,
+      "pods": [
+        "duckfleet-session-0bbcd488-bb97-47cd-9773-87ac48908bd7",
+        "duckfleet-session-208511e1-d3a9-4af1-8bfe-901d41d84b2a"
+      ],
+      "row_counts": {
+        "customers": 200,
+        "stg_customers": 200,
+        "stg_customer_regions": 200,
+        "customer_regions": 200,
+        "customer_region_history": 200,
+        "raw_events": 300000000,
+        "customer_journeys": 200,
+        "daily_revenue": 1320,
+        "customer_ltv": 200,
+        "top_customers": 10,
+        "fact_events": 10100000,
+        "shop_customers": 20000,
+        "shop_products": 5000,
+        "shop_orders": 1000000,
+        "shop_order_lines": 4000000,
+        "order_line_facts": 4000000,
+        "customer_order_metrics": 20000,
+        "shop_customer_activity": 20000,
+        "first_id": 0,
+        "last_id": 10099999,
+        "journey_events": 30000000,
+        "invalid_customers": 0
+      },
+      "measurements": {
+        "objects": 25,
+        "live_file_bytes": 4977492111,
+        "placements": [
+          {
+            "cpu": "1",
+            "memory_bytes": "1073741824",
+            "disk_bytes": "2147483648",
+            "peak_buffer_memory_bytes": "388494886",
+            "profile_samples": 2
+          },
+          {
+            "cpu": "2",
+            "memory_bytes": "4294967296",
+            "disk_bytes": "2147483648",
+            "peak_buffer_memory_bytes": "28918613",
+            "profile_samples": 5
+          },
+          {
+            "cpu": "2",
+            "memory_bytes": "8589934592",
+            "disk_bytes": "8589934592",
+            "peak_buffer_memory_bytes": "561932243",
+            "profile_samples": 3
+          }
+        ]
+      }
+    }
+  },
+  "customer_region_revisions": [
+    {
+      "source_revision": 2,
+      "attempt": "changed",
+      "versions": 203,
+      "current_customers": 200,
+      "before_change": 3,
+      "at_change": 3,
+      "unchanged": 197
+    },
+    {
+      "source_revision": 2,
+      "attempt": "repeated",
+      "versions": 203,
+      "current_customers": 200,
+      "before_change": 3,
+      "at_change": 3,
+      "unchanged": 197
+    }
+  ],
+  "differences": []
+}
