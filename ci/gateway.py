@@ -7,12 +7,20 @@ import urllib.parse
 import urllib.request
 
 
+# A name of our own rather than urllib's default. An edge in front of the gateway
+# may refuse "Python-urllib/*" outright: Cloudflare's browser integrity check
+# answered every history and system-query call with 403 (error 1010) while dbt's
+# own requests passed, which failed the nightly EKS lane on 2026-12-03.
+USER_AGENT = "duckfleet-demo-verify/1 (+https://github.com/athvin/duck-fleet-demo-dbt)"
+
+
 def api(token, path, body=None, method=None):
     request = urllib.request.Request(
         os.environ["DUCKFLEET_URL"].rstrip("/") + path,
         method=method,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"},
+        headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
+                 "User-Agent": USER_AGENT},
     )
     with urllib.request.urlopen(request, timeout=120) as response:
         return json.load(response)
