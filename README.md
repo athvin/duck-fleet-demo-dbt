@@ -302,13 +302,18 @@ range and the initial incremental fact grow together. The customer seed contains
 the same 200 reference rows at every scale. A manually supplied `event_cutoff`
 is always an absolute, exclusive event ID.
 
-| Scale | Raw rows | Initial fact rows | Raw pod (CPU / memory / disk) | Key uniqueness pod | Isolated grant ceiling (CPU / memory / disk) |
-| ---: | ---: | ---: | --- | --- | --- |
-| 1 | 30,000,000 | 1,000,000 | 3 / 8Gi / 2Gi | 2 / 4Gi / 2Gi | 3 / 8Gi / 2Gi |
-| 10 | 300,000,000 | 10,000,000 | 4 / 16Gi / 8Gi | 4 / 24Gi / 12Gi | 4 / 24Gi / 12Gi |
-| 100 | 3,000,000,000 | 100,000,000 | 12 / 64Gi / 16Gi | 16 / 192Gi / 32Gi | 16 / 192Gi / 32Gi |
+| Scale | Raw rows | Initial fact rows | Raw pod (CPU / memory / disk) | Key uniqueness pod | Order-line marts pods | Isolated grant ceiling (CPU / memory / disk) |
+| ---: | ---: | ---: | --- | --- | --- | --- |
+| 1 | 30,000,000 | 1,000,000 | 3 / 8Gi / 2Gi | 2 / 4Gi / 2Gi | 2 / 4Gi / 2Gi | 3 / 8Gi / 2Gi |
+| 10 | 300,000,000 | 10,000,000 | 4 / 16Gi / 8Gi | 4 / 24Gi / 12Gi | 2 / 4Gi / 2Gi | 4 / 24Gi / 12Gi |
+| 100 | 3,000,000,000 | 100,000,000 | 2 / 8Gi / 16Gi | 16 / 192Gi / 32Gi | 4 / 16Gi / 16Gi | 16 / 192Gi / 32Gi |
 
 All scales also use the persistent `small` grant (1 CPU / 1Gi / 2Gi).
+The order-line marts pods are for `order_line_facts` and `customer_order_metrics`. At 100 the
+40 million order lines exhaust the default 2Gi disk.
+At 100, `raw_events` writes its 3 billion rows in six statements of 500 million in one
+session. Generation runs on one thread, so one statement would run up against the
+gateway's 600-second limit, and more CPUs would not help.
 At the two larger sizes, the fact key uniqueness test uses a 2 CPU / 8Gi / 8Gi
 isolated pod. The supplied policy covers all three scales. An operator can use
 the smaller grant shown above for an analyst running only that scale.
@@ -344,8 +349,29 @@ Ohio rate below to those bytes for one month. [Results for each scale and reprod
 For a gateway comparison at 30 million events, a named analyst on disposable
 Kubernetes ran the fresh build in 270.03 s and replay in 28.61 s. The largest
 reported fresh DuckDB buffer allocation was 1.10 GiB. This run used a 2-CPU
-raw model to fit the CI worker. Measurements of er-dev wall time, pod peak
-buffers and live S3 objects are still pending. [Gateway verification](https://github.com/athvin/duck-fleet-demo-dbt/actions/runs/46699814802/artifacts/15518431908)
+raw model to fit the CI worker. The er-dev measurements follow.
+[Gateway verification](https://github.com/athvin/duck-fleet-demo-dbt/actions/runs/46699814802/artifacts/15518431908)
+
+### Measured on er-dev
+
+`./verify --scale N --measure-storage` ran against the public er-dev demo gateway
+on 4 December 2026. The project was at this revision, the gateway at DuckFleet
+`1afda608`, and the client was released dbt `duckfleet-v0.1.18` on an in-region
+host. A named analyst used the supplied policy. Every run reported zero
+differences.
+
+| Raw events | Verifier total | Fresh build | Fact replay | Isolated pods used (CPU / memory / disk) | Largest DuckDB buffer | Live files after replay | Ohio S3 per month |
+| ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
+| 30,000,000 | 128.18 s | 91.46 s | 14.46 s | 2 / 2Gi / 2Gi, 2 / 4Gi / 2Gi, 3 / 8Gi / 2Gi | 1.07 GiB | 17 objects, 489,818,976 bytes (0.46 GiB) | $0.010 |
+| 300,000,000 | 219.70 s | 170.43 s | 26.19 s | 2 / 2Gi / 2Gi, 2 / 4Gi / 2Gi, 2 / 8Gi / 8Gi, 4 / 16Gi / 8Gi, 4 / 24Gi / 12Gi | 8.26 GiB | 25 objects, 4,977,492,111 bytes (4.64 GiB) | $0.107 |
+| 3,000,000,000 | 1,303.50 s | 1,230.88 s | 37.36 s | 2 / 2Gi / 2Gi, 2 / 4Gi / 2Gi, 2 / 8Gi / 8Gi, 2 / 8Gi / 16Gi, 4 / 16Gi / 16Gi, 16 / 192Gi / 32Gi | 83.76 GiB | 111 objects, 50,495,592,291 bytes (47.03 GiB) | $1.082 |
+
+- **Persistent `small` worker:** every run also used it (1 / 1Gi / 2Gi).
+- **Largest buffer:** the biggest DuckDB buffer allocation measured on any pod in the fresh build. At 3 billion it belongs to the 16-CPU key uniqueness test.
+- **Cost:** the S3 column applies the Ohio rate below to the live bytes for one month. The largest run's current files therefore cost about **$1.08 a month** until they are dropped.
+- **Wall times:** the fresh build at 3 billion includes `raw_events`, at 10 m 37 s for its six statements of about 105 s each. The verifier then dropped each schema.
+
+[Verification records](observations/er-dev-scales)
 
 To remove a build you ran manually, use `DROP SCHEMA "<your_dedicated_demo_schema>"
 CASCADE` on the schema reserved for that run. In S3 Standard in Ohio, the first
