@@ -302,13 +302,15 @@ range and the initial incremental fact grow together. The customer seed contains
 the same 200 reference rows at every scale. A manually supplied `event_cutoff`
 is always an absolute, exclusive event ID.
 
-| Scale | Raw rows | Initial fact rows | Raw pod (CPU / memory / disk) | Key uniqueness pod | Isolated grant ceiling (CPU / memory / disk) |
-| ---: | ---: | ---: | --- | --- | --- |
-| 1 | 30,000,000 | 1,000,000 | 3 / 8Gi / 2Gi | 2 / 4Gi / 2Gi | 3 / 8Gi / 2Gi |
-| 10 | 300,000,000 | 10,000,000 | 4 / 16Gi / 8Gi | 4 / 24Gi / 12Gi | 4 / 24Gi / 12Gi |
-| 100 | 3,000,000,000 | 100,000,000 | 12 / 64Gi / 16Gi | 16 / 192Gi / 32Gi | 16 / 192Gi / 32Gi |
+| Scale | Raw rows | Initial fact rows | Raw pod (CPU / memory / disk) | Key uniqueness pod | Order-line marts pods | Isolated grant ceiling (CPU / memory / disk) |
+| ---: | ---: | ---: | --- | --- | --- | --- |
+| 1 | 30,000,000 | 1,000,000 | 3 / 8Gi / 2Gi | 2 / 4Gi / 2Gi | 2 / 4Gi / 2Gi | 3 / 8Gi / 2Gi |
+| 10 | 300,000,000 | 10,000,000 | 4 / 16Gi / 8Gi | 4 / 24Gi / 12Gi | 2 / 4Gi / 2Gi | 4 / 24Gi / 12Gi |
+| 100 | 3,000,000,000 | 100,000,000 | 12 / 64Gi / 16Gi | 16 / 192Gi / 32Gi | 4 / 16Gi / 16Gi | 16 / 192Gi / 32Gi |
 
 All scales also use the persistent `small` grant (1 CPU / 1Gi / 2Gi).
+The order-line marts pods are for `order_line_facts` and `customer_order_metrics`. At 100 the
+40 million order lines exhaust the default 2Gi disk.
 At the two larger sizes, the fact key uniqueness test uses a 2 CPU / 8Gi / 8Gi
 isolated pod. The supplied policy covers all three scales. An operator can use
 the smaller grant shown above for an analyst running only that scale.

@@ -1,3 +1,9 @@
+{#- Scales 1 and 10 keep the marts default (2 CPU, 4Gi, 2Gi disk). At 100 the 40 million
+    order lines no longer fit that disk: the join spilled all 1.5 GiB of temp disk and
+    failed with out_of_temp_disk on er-dev (2026-12-04). -#}
+{% set shape = {1: [2, '4Gi', '2Gi'], 10: [2, '4Gi', '2Gi'], 100: [4, '16Gi', '16Gi']}[demo_scale()] %}
+{{ config(meta={'platform': {'cpu': shape[0], 'memory': shape[1], 'disk': shape[2],
+                             'tags': {'team': 'demo', 'tier': 'transform'}}}) }}
 select
     l.order_line_id, l.line_number, l.quantity, l.discount_rate, l.line_type,
     o.order_id, o.ordered_at, o.order_date, o.customer_order_sequence, o.sales_channel,
