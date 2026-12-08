@@ -172,20 +172,9 @@ removes its own schema and saves the invocations, counts, elapsed time and any
 differences under `target/verify/<schema>/verification.json`. A difference or a
 default-scale run taking ten minutes or more exits nonzero.
 
-The **Verify the demo on EKS** workflow runs nightly at 09:19 UTC and can be
-dispatched on main before a release. Configure the repository secret
-`DUCKFLEET_DEMO_ANALYST_TOKEN` with a named credential carrying the demo policy.
-Renew it before expiration. The workflow uses the public demo HTTPS endpoint
-by default. Set the repository variable `DUCKFLEET_DEMO_URL` to verify another
-EKS endpoint reachable by the runner. To use an allowlisted egress address, set
-`DUCKFLEET_DEMO_RUNNER` to the label of an ephemeral Linux x86_64 Actions
-runner on that network. It needs the GitHub CLI, dbt's verified Linux binary
-dependencies, and HTTPS access to GitHub and the gateway. The default runner
-is `ubuntu-24.04`. The nightly run uses the default 30-million-row check. On manual dispatch, choose `contract` for freshness and serving contracts,
-`scale-1`, `scale-10`, or `scale-100` for storage and runtime measurements at
-30 million, 300 million, or 3 billion events, or `fanout` to verify 16 isolated
-models and their teardown. Choose `trace-fanout` to run those models with client timing. Download the job’s `eks-demo-verification` artifact
-for the selected run.
+Pull requests run [Verify the demo on Kubernetes](.github/workflows/demo.yml)
+in a disposable Kind cluster. For an EKS run, point `DUCKFLEET_URL` at your
+own gateway and run `./verify` with your analyst credential.
 
 ## Run it
 
@@ -436,9 +425,8 @@ A [hosted Kind run](https://github.com/athvin/duck-fleet-demo-dbt/actions/runs/4
 
 ## Operators: provisioning the namespace
 
-This is done once, from a checkout of `athvin/duck-fleet`, by someone with
-cluster admin. The `duckfleet-demo` namespace on our EKS cluster was
-provisioned this way:
+To host your own demo, use a checkout of `athvin/duck-fleet` and a cluster
+you administer. The examples below use `duckfleet-demo` as the namespace.
 
 1. **Worker storage identity (AWS IAM).** Create an IAM role trusted by
    `pods.eks.amazonaws.com`, limited to namespace `duckfleet-demo`, service
